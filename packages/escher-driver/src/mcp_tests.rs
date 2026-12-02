@@ -12,7 +12,10 @@ use super::listing::{description, tool};
 use super::*;
 use crate::command::ArgValue;
 use crate::refusal::Cause;
-use crate::schema::{self, ArgKind, ArgSpec, KEY_NAMES, MAX_MILLISECONDS, MAX_PART, VERBS};
+use crate::schema::{
+    self, ArgKind, ArgSpec, KEY_NAMES, MAX_DRAG_STEPS, MAX_MILLISECONDS, MAX_OFFSET, MAX_PART,
+    VERBS,
+};
 use crate::wire::MAX_ANSWER_BYTES;
 
 const APPS: [&str; 2] = ["counter", "crud"];
@@ -389,14 +392,14 @@ fn listed(verb: &VerbSpec) -> (Vec<&'static str>, Vec<&'static str>, Vec<&'stati
         .map(|arg: &ArgSpec| match arg.kind {
             ArgKind::Id | ArgKind::Text | ArgKind::Key | ArgKind::Name => "string",
             ArgKind::Flag => "boolean",
-            ArgKind::Milliseconds | ArgKind::Part => "integer",
+            ArgKind::Milliseconds | ArgKind::Part | ArgKind::Pixels | ArgKind::Steps => "integer",
         })
         .collect();
     (names, required, types)
 }
 
 #[test]
-fn the_listing_is_the_sixteen_verbs_of_the_table() {
+fn the_listing_is_the_seventeen_verbs_of_the_table() {
     let Ok(Value::Object(result)) = serde_json::from_str::<Value>(&tool_list(&APPS)) else {
         panic!("the listing is an object");
     };
@@ -405,7 +408,7 @@ fn the_listing_is_the_sixteen_verbs_of_the_table() {
     };
     assert_eq!(result.len(), 1, "no member beside the tools, no cursor");
     assert_eq!(tools.len(), VERBS.len());
-    assert_eq!(VERBS.len(), 16);
+    assert_eq!(VERBS.len(), 17);
     assert_eq!(
         tools.last().map(|tool| &tool["name"]),
         Some(&Value::from("help"))
@@ -448,6 +451,26 @@ fn the_listing_is_the_sixteen_verbs_of_the_table() {
     assert_eq!(properties["id"]["type"], "string");
     assert_eq!(properties["full"]["type"], "boolean");
     assert_eq!(properties["part"]["type"], "integer");
+    let drag = names.iter().position(|name| **name == "drag");
+    assert_eq!(drag, canvas.map(|at| at + 1), "drag right after canvas");
+    let Some(drag_tool) = drag.and_then(|at| tools.get(at)) else {
+        panic!("the listing holds drag");
+    };
+    assert_eq!(
+        drag_tool["inputSchema"]["required"],
+        Value::from(vec!["id"]),
+        "drag requires its id alone"
+    );
+    let drag_props = &drag_tool["inputSchema"]["properties"];
+    assert_eq!(drag_props["id"]["type"], "string");
+    assert_eq!(drag_props["to"]["type"], "string");
+    assert_eq!(drag_props["dx"]["type"], "integer");
+    assert_eq!(drag_props["dx"]["minimum"], -i64::from(MAX_OFFSET));
+    assert_eq!(drag_props["dx"]["maximum"], i64::from(MAX_OFFSET));
+    assert_eq!(drag_props["dy"]["type"], "integer");
+    assert_eq!(drag_props["steps"]["type"], "integer");
+    assert_eq!(drag_props["steps"]["minimum"], 1);
+    assert_eq!(drag_props["steps"]["maximum"], MAX_DRAG_STEPS);
     for (row, (listed_tool, verb)) in tools.iter().zip(VERBS).enumerate() {
         assert!(listed_tool["name"] == verb.name, "row {row}");
         assert_described(row, listed_tool, verb);
@@ -520,15 +543,19 @@ fn assert_property(row: usize, property: &Value, kind: &str, arg: &ArgSpec) {
         Some(values) => assert!(property["enum"] == Value::from(values), "row {row}"),
         None => assert!(property.get("enum").is_none(), "row {row}"),
     }
-    let maximum = match arg.kind {
-        ArgKind::Milliseconds => Some(Value::from(MAX_MILLISECONDS)),
-        ArgKind::Part => Some(Value::from(MAX_PART)),
+    let bounds = match arg.kind {
+        ArgKind::Milliseconds => Some((Value::from(1), Value::from(MAX_MILLISECONDS))),
+        ArgKind::Part => Some((Value::from(1), Value::from(MAX_PART))),
+        ArgKind::Pixels => Some((
+            Value::from(-i64::from(MAX_OFFSET)),
+            Value::from(i64::from(MAX_OFFSET)),
+        )),
+        ArgKind::Steps => Some((Value::from(1), Value::from(MAX_DRAG_STEPS))),
         _ => None,
     };
-    let bounded = maximum.is_some();
     assert!(
-        (property.get("minimum") == Some(&Value::from(1))) == bounded
-            && property.get("maximum") == maximum.as_ref(),
+        property.get("minimum") == bounds.as_ref().map(|(min, _)| min)
+            && property.get("maximum") == bounds.as_ref().map(|(_, max)| max),
         "row {row}"
     );
 }

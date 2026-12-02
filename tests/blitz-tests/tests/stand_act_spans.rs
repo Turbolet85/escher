@@ -41,8 +41,8 @@ mod common;
 mod fixtures;
 mod session_common;
 use session_common::{
-    actions, advance, canvas, click, graph, graph_part, hold, layout, lint, press, screenshot,
-    screenshot_of, scroll, slug, snapshot_part, type_into,
+    actions, advance, canvas, click, drag_by, drag_to, graph, graph_part, hold, layout, lint,
+    press, screenshot, screenshot_of, scroll, slug, snapshot_part, type_into,
 };
 
 /// The text the driver types into the CRUD name field: synthetic, and no part of any id.
@@ -545,8 +545,8 @@ impl<'c> Run<'c> {
             .map(|verb| verb.name)
             .collect();
         assert!(
-            run_by_a_session.len() == 12 && read_back(&self.verbs, run_by_a_session),
-            "{mode}: each of the twelve verbs ran and was read back from its line"
+            run_by_a_session.len() == 13 && read_back(&self.verbs, run_by_a_session),
+            "{mode}: each of the thirteen verbs ran and was read back from its line"
         );
         assert!(
             CAUSES.len() == 8 && read_back(&self.causes, CAUSES.map(Cause::name).to_vec()),
@@ -693,6 +693,28 @@ fn child_records_each_command_at_info() {
             Expect::Refused(Cause::NotFound),
         );
         let _ = run.drive("Crud", &mut crud, &canvas("crud-list"), Expect::Canvased);
+        let _ = run.drive(
+            "Crud",
+            &mut crud,
+            &drag_by("crud-list", 10, 10),
+            Expect::Acts,
+        );
+        let _ = run.drive(
+            "Crud",
+            &mut crud,
+            &drag_to("crud-list", NOBODY),
+            Expect::Refused(Cause::NotFound),
+        );
+        let drag_no_dest = Call {
+            verb: "drag".to_string(),
+            args: vec![("id".to_string(), ArgValue::Text("crud-list".to_string()))],
+        };
+        let _ = run.drive(
+            "Crud",
+            &mut crud,
+            &drag_no_dest,
+            Expect::Refused(Cause::Malformed),
+        );
         let no_id = Call {
             verb: "canvas".to_string(),
             args: Vec::new(),
@@ -849,6 +871,12 @@ fn child_records_each_command_at_info() {
             &layout(fixtures::VIRTUAL_IDS[0]),
             Expect::Laid,
         );
+        let _ = run.drive(
+            "virtual fixture",
+            &mut declaring,
+            &drag_to(fixtures::VIRTUAL_IDS[0], fixtures::VIRTUAL_IDS[1]),
+            Expect::Acts,
+        );
         needles.read(&declaring);
         for id in fixtures::VIRTUAL_IDS {
             needles.ids.push(id.to_string());
@@ -857,7 +885,7 @@ fn child_records_each_command_at_info() {
             needles.names.push(name.to_string());
         }
 
-        assert!(run.calls == 46, "{}: {} calls", run.mode, run.calls);
+        assert!(run.calls == 50, "{}: {} calls", run.mode, run.calls);
         run.finish(&needles);
     }
 }

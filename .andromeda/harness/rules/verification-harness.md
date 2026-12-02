@@ -27,7 +27,8 @@ Path-scoped rules for the agent-driven verification harness. Source: `.andromeda
 - `pump` polls without a waker at `VirtualClock` time (`tick(dt)` ignores negative/non-finite `dt`; `advance_time(Duration)` advances exact duration then pumps).
 - `settle` repeats until quiescent returning `Settled { passes, animating }` or `NotSettled { busy }` (`Loads`, `Render`, `Layout`).
 - `dispatch_recorded` targets `BaseDocument` directly and bypasses Dioxus `VirtualDom` forwarding — use input helpers for Dioxus behaviour.
-- Synthesized pointer events set page, screen, and client coordinates equal; `key_event` uses `Code::Unidentified` and sets text only for pressed character keys.
+- Pointer helpers (`click`/`tap`/`pointer_event`) set `page == screen == client` (preserving `select_popup`); `Harness::drag` computes scroll-adjusted `client`/`screen` (`page - viewport_scroll`) per step with `pump()` and `buttons=None` on `PointerUp`.
+- `key_event` uses `Code::Unidentified` and sets text only for pressed character keys.
 - `HarnessOptions` defaults: `800×600`, scale `1`, light scheme, no `font_ctx` (system fonts), no `incremental` override, always `HtmlProvider`; `into_config` injects `VirtualClock`.
 - `dom_string()` emits stable one-node-per-line geometry (`<div #box .a .b> @ (20,10) 100x50`); `screenshot()` and `screenshot_rect(PixelRect)` provide headless rendering capture.
 

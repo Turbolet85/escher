@@ -31,7 +31,7 @@ mod fixtures;
 mod session_common;
 use common::ACTIONABLE_AT_BOOT;
 use session_common::{
-    act, actioned, actions, advance, canvas, click, focused, hold, hold_served, layout,
+    act, actioned, actions, advance, canvas, click, drag_to, focused, hold, hold_served, layout,
     refused_unchanged, screenshot_of, scroll, slug, type_into,
 };
 
@@ -78,6 +78,7 @@ fn call_for(verb: &str, id: &str) -> Call {
         "screenshot" => screenshot_of(id),
         "layout" => layout(id),
         "canvas" => canvas(id),
+        "drag" => drag_to(id, id),
         _ => panic!("a verb that names an element"),
     }
 }
@@ -178,11 +179,20 @@ fn assert_listed_node(node: &ActionNode, index: usize, graph: &UiGraph, at: &str
     );
     let verbs: Vec<&str> = node.verbs.iter().map(|reading| reading.verb).collect();
     assert!(
-        verbs == ["click", "type", "scroll", "screenshot", "layout", "canvas"],
+        verbs
+            == [
+                "click",
+                "type",
+                "scroll",
+                "screenshot",
+                "layout",
+                "canvas",
+                "drag"
+            ],
         "{at}: node {index} lists the table's verbs that name an element"
     );
     assert!(
-        node.verbs[4..]
+        node.verbs[4..6]
             .iter()
             .all(|reading| reading.cause.is_none()),
         "{at}: node {index} reads layout and canvas with no cause"
@@ -263,7 +273,7 @@ fn every_listed_cause_on_the_lean_tasks_is_what_the_call_returns() {
             let fresh = || hold(task, incremental).0;
             let compared = agree(&at, &mut held, &fresh, &nodes, &|_| true);
             assert!(
-                compared == nodes.len() * 6,
+                compared == nodes.len() * 7,
                 "{at}: every listed pair is compared"
             );
         }
@@ -311,7 +321,7 @@ fn the_stated_cells_and_load_page_causes_are_what_the_call_returns() {
         let compared = agree(&at, &mut cells, &fresh, &nodes, &|id| {
             stated.iter().any(|stated| stated == id)
         });
-        assert!(compared == stated.len() * 6, "{at}: every stated pair");
+        assert!(compared == stated.len() * 7, "{at}: every stated pair");
 
         let at = format!("incremental={incremental} load");
         let mut load = load_in_flight(incremental);
@@ -322,7 +332,7 @@ fn the_stated_cells_and_load_page_causes_are_what_the_call_returns() {
         let nodes = read(&mut load, &at);
         let fresh = || load_in_flight(incremental);
         let compared = agree(&at, &mut load, &fresh, &nodes, &|id| id == "load-fetch");
-        assert!(compared == 6, "{at}: every pair of the button");
+        assert!(compared == 7, "{at}: every pair of the button");
     }
 }
 
@@ -453,7 +463,7 @@ fn the_fixtures_read_covered_unkeyed_and_fonts_unavailable() {
         );
         let fresh = || fixtures::hold("covered", fixtures::covered, incremental);
         assert!(
-            agree(&at, &mut session, &fresh, &nodes, &|id| id == "fx-under") == 6,
+            agree(&at, &mut session, &fresh, &nodes, &|id| id == "fx-under") == 7,
             "{at}: every pair of the button"
         );
 
@@ -506,7 +516,7 @@ fn the_fixtures_read_covered_unkeyed_and_fonts_unavailable() {
             );
         }
         let pairs = agree(&at, &mut session, &boot, &nodes, &|_| true);
-        assert!(pairs == nodes.len() * 6, "{at}: every pair");
+        assert!(pairs == nodes.len() * 7, "{at}: every pair");
     }
 }
 
@@ -580,7 +590,7 @@ fn the_whole_cells_answer_is_within_the_answer_bound() {
         };
         let size = outcome.to_json().len();
         assert!(
-            size == 130_496 && size <= ANSWER_BOUND,
+            size == 151_025 && size <= ANSWER_BOUND,
             "{at}: the answer of {size} bytes is within the bound"
         );
     }

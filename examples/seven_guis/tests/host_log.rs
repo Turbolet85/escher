@@ -734,6 +734,15 @@ fn host_flow(name: &str, record: bool) {
                 ("full".to_string(), ArgValue::Flag(true)),
             ],
         },
+        Call {
+            verb: "drag".to_string(),
+            args: vec![
+                ("id".to_string(), text("crud-list")),
+                ("dx".to_string(), ArgValue::Number(10)),
+                ("dy".to_string(), ArgValue::Number(10)),
+                ("steps".to_string(), ArgValue::Number(3)),
+            ],
+        },
     ];
     let answers: Vec<String> = calls
         .iter()
@@ -807,6 +816,10 @@ fn host_flow(name: &str, record: bool) {
             .all(|needle| answers[10].contains(needle.as_str()))
             && answers[11].contains(canvased[2].as_str()),
         "the canvas answers hold their keys and the summary its digest"
+    );
+    assert!(
+        answers[12].starts_with(r#"{"settled":true,"#),
+        "the drag answer settled"
     );
 
     stop(&dir).expect("the session stops");

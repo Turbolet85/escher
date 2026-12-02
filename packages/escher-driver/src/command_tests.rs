@@ -228,6 +228,63 @@ fn admitted_rows() -> Vec<(Call, Command)> {
                 part: Some(2),
             },
         ),
+        (
+            call("drag", &[("id", text("thumb")), ("to", text("drop"))]),
+            Command::Drag {
+                id: "thumb".to_string(),
+                destination: DragDestination::To("drop".to_string()),
+                steps: DEFAULT_DRAG_STEPS,
+            },
+        ),
+        (
+            call(
+                "drag",
+                &[
+                    ("steps", ArgValue::Number(1)),
+                    ("to", text("canvas///b")),
+                    ("id", text("canvas///a")),
+                ],
+            ),
+            Command::Drag {
+                id: "canvas///a".to_string(),
+                destination: DragDestination::To("canvas///b".to_string()),
+                steps: 1,
+            },
+        ),
+        (
+            call(
+                "drag",
+                &[
+                    ("id", text("thumb")),
+                    ("dx", ArgValue::Number(0)),
+                    ("dy", ArgValue::Number(0)),
+                ],
+            ),
+            Command::Drag {
+                id: "thumb".to_string(),
+                destination: DragDestination::Offset { dx: 0, dy: 0 },
+                steps: DEFAULT_DRAG_STEPS,
+            },
+        ),
+        (
+            call(
+                "drag",
+                &[
+                    ("id", text("thumb")),
+                    ("dx", ArgValue::Number(-10_000)),
+                    ("dy", ArgValue::Number(10_000)),
+                    ("steps", ArgValue::Number(100)),
+                ],
+            ),
+            Command::Drag {
+                id: "thumb".to_string(),
+                destination: DragDestination::Offset {
+                    dx: -10_000,
+                    dy: 10_000,
+                },
+                steps: 100,
+            },
+        ),
     ];
     let keys = [
         ("tab", Key::Tab),
@@ -259,7 +316,7 @@ fn admitted_rows() -> Vec<(Call, Command)> {
 #[test]
 fn an_admitted_call_becomes_its_command() {
     let rows = admitted_rows();
-    assert_eq!(rows.len(), 44);
+    assert_eq!(rows.len(), 48);
     for (row, (call, command)) in rows.iter().enumerate() {
         assert!(validate(call).as_ref() == Ok(command), "row {row}");
     }
@@ -355,7 +412,7 @@ fn a_verb_is_checked_at_its_own_level_only() {
     }
 
     let instance = admitted_rows();
-    assert_eq!(instance.len(), 44);
+    assert_eq!(instance.len(), 48);
     for (row, (call, command)) in instance.iter().enumerate() {
         assert!(validate(call).as_ref() == Ok(command), "row {row}");
         assert!(validate_session(call) == Err(unknown), "row {row}");
@@ -598,10 +655,174 @@ fn a_malformed_call_is_refused_with_the_rule_it_broke() {
             call("press", &[("key", text(""))]),
             Fault::OutOfBound("key"),
         ),
+        (call("drag", &[]), Fault::Missing("id")),
+        (call("drag", &[("to", text("drop"))]), Fault::Missing("id")),
+        (
+            call("drag", &[id(), ("to", text("drop")), ("x", number.clone())]),
+            Fault::Unnamed,
+        ),
+        (
+            call("drag", &[id(), id(), ("to", text("drop"))]),
+            Fault::Repeated("id"),
+        ),
+        (
+            call("drag", &[id(), ("to", text("a")), ("to", text("b"))]),
+            Fault::Repeated("to"),
+        ),
+        (
+            call(
+                "drag",
+                &[
+                    id(),
+                    ("dx", ArgValue::Number(1)),
+                    ("dx", ArgValue::Number(2)),
+                    ("dy", ArgValue::Number(0)),
+                ],
+            ),
+            Fault::Repeated("dx"),
+        ),
+        (
+            call(
+                "drag",
+                &[
+                    id(),
+                    ("dx", ArgValue::Number(0)),
+                    ("dy", ArgValue::Number(1)),
+                    ("dy", ArgValue::Number(2)),
+                ],
+            ),
+            Fault::Repeated("dy"),
+        ),
+        (
+            call(
+                "drag",
+                &[
+                    id(),
+                    ("to", text("drop")),
+                    ("steps", ArgValue::Number(2)),
+                    ("steps", ArgValue::Number(3)),
+                ],
+            ),
+            Fault::Repeated("steps"),
+        ),
+        (
+            call("drag", &[id(), ("to", number.clone())]),
+            Fault::WrongKind("to"),
+        ),
+        (
+            call(
+                "drag",
+                &[id(), ("dx", text("5")), ("dy", ArgValue::Number(0))],
+            ),
+            Fault::WrongKind("dx"),
+        ),
+        (
+            call(
+                "drag",
+                &[id(), ("dx", ArgValue::Number(0)), ("dy", flag.clone())],
+            ),
+            Fault::WrongKind("dy"),
+        ),
+        (
+            call("drag", &[id(), ("to", text("drop")), ("steps", text("5"))]),
+            Fault::WrongKind("steps"),
+        ),
+        (
+            call("drag", &[id(), ("to", text(""))]),
+            Fault::OutOfBound("to"),
+        ),
+        (
+            call("drag", &[id(), ("to", text(&"t".repeat(MAX_ID_BYTES + 1)))]),
+            Fault::OutOfBound("to"),
+        ),
+        (
+            call(
+                "drag",
+                &[
+                    id(),
+                    ("dx", ArgValue::Number(-10_001)),
+                    ("dy", ArgValue::Number(0)),
+                ],
+            ),
+            Fault::OutOfBound("dx"),
+        ),
+        (
+            call(
+                "drag",
+                &[
+                    id(),
+                    ("dx", ArgValue::Number(10_001)),
+                    ("dy", ArgValue::Number(0)),
+                ],
+            ),
+            Fault::OutOfBound("dx"),
+        ),
+        (
+            call(
+                "drag",
+                &[
+                    id(),
+                    ("dx", ArgValue::Number(0)),
+                    ("dy", ArgValue::Number(i64::MAX)),
+                ],
+            ),
+            Fault::OutOfBound("dy"),
+        ),
+        (
+            call(
+                "drag",
+                &[id(), ("to", text("drop")), ("steps", ArgValue::Number(0))],
+            ),
+            Fault::OutOfBound("steps"),
+        ),
+        (
+            call(
+                "drag",
+                &[id(), ("to", text("drop")), ("steps", ArgValue::Number(101))],
+            ),
+            Fault::OutOfBound("steps"),
+        ),
+        (
+            call(
+                "drag",
+                &[id(), ("to", text("drop")), ("steps", ArgValue::Number(-1))],
+            ),
+            Fault::OutOfBound("steps"),
+        ),
     ];
-    assert_eq!(rows.len(), 64);
+    assert_eq!(rows.len(), 84);
     for (row, (call, fault)) in rows.into_iter().enumerate() {
         assert!(validate(&call) == malformed(fault), "row {row}");
+    }
+    let bad_combinations = [
+        call("drag", &[id()]),
+        call("drag", &[id(), ("steps", ArgValue::Number(5))]),
+        call("drag", &[id(), ("dx", ArgValue::Number(10))]),
+        call("drag", &[id(), ("dy", ArgValue::Number(-10))]),
+        call(
+            "drag",
+            &[id(), ("to", text("drop")), ("dx", ArgValue::Number(10))],
+        ),
+        call(
+            "drag",
+            &[id(), ("to", text("drop")), ("dy", ArgValue::Number(10))],
+        ),
+        call(
+            "drag",
+            &[
+                id(),
+                ("to", text("drop")),
+                ("dx", ArgValue::Number(10)),
+                ("dy", ArgValue::Number(10)),
+            ],
+        ),
+    ];
+    assert_eq!(bad_combinations.len(), 7);
+    for (row, call) in bad_combinations.into_iter().enumerate() {
+        assert!(
+            validate(&call) == Err(Refusal::new(Cause::Malformed)),
+            "bad drag combination row {row}"
+        );
     }
 }
 
@@ -671,7 +892,7 @@ fn every_verb_of_the_table_is_reached_and_names_its_own_spec() {
         }
     }
     let table: Vec<&str> = schema::VERBS.iter().map(|verb| verb.name).collect();
-    assert_eq!(table.len(), 16);
+    assert_eq!(table.len(), 17);
     assert_eq!(reached, table);
     let at = |level: Level| {
         schema::VERBS
@@ -681,6 +902,6 @@ fn every_verb_of_the_table_is_reached_and_names_its_own_spec() {
     };
     assert_eq!(
         (at(Level::Instance), at(Level::Session), at(Level::Tool)),
-        (12, 3, 1)
+        (13, 3, 1)
     );
 }

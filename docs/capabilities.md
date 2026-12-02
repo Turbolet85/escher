@@ -31,19 +31,20 @@ checks it with `validate` before anything runs. The same session is carried four
 
 A kept check is a fifth medium, at rest (see Session recording and replay below).
 
-The schema holds sixteen verbs in three levels:
+The schema holds seventeen verbs in three levels:
 
 - asked of the held instance: `snapshot` · `click` · `type` · `press` · `advance` · `scroll` · `screenshot` · `lint` ·
-  `graph` · `actions` · `layout` · `canvas`;
+  `graph` · `actions` · `layout` · `canvas` · `drag`;
 - asked of the session: `start` · `status` · `stop`;
 - asked of the tool itself: `help`.
 
 A refused call runs nothing and changes nothing. It names one of eight refusal causes, each with a fixed remedy, in
 this order: `unknown-verb` · `malformed` · `not-found` · `stale` · `disabled` · `covered` · `off-screen` ·
 `fonts-unavailable`. A session edge ends a command with one of fifteen session errors, each with its kind, meaning
-and fixed remedy. The command line has four exit statuses. Arguments are of seven kinds, each bounded: an id of 1 to
-1,024 bytes, typed text of up to 4,096 bytes, a key from a fixed list of key names, `press`'s `shift` flag,
-`advance`'s 1 to 60,000 ms, `start`'s app name of 1 to 32 bytes and `snapshot`'s `part` of 1 to 1,000. A socket request is at most 16,384 bytes,
+and fixed remedy. The command line has four exit statuses. Arguments are of nine kinds, each bounded: an id of 1 to
+1,024 bytes, typed text of up to 4,096 bytes, a key from a fixed list of key names, flags (`shift`, `ctrl`, `full`),
+`advance`'s 1 to 60,000 ms, `start`'s app name of 1 to 32 bytes, `part` of 1 to 1,000, `drag`'s CSS-pixel offset
+`pixels` of -10,000 to 10,000 (`dx`, `dy`), and `drag`'s interpolated `steps` of 1 to 100 (default 10). A socket request is at most 16,384 bytes,
 an MCP request line at most 65,536 and an answer at most 1,048,576.
 
 Witnesses: `stand_session_lifecycle`, `stand_session_state`, `stand_session_fresh`, `stand_act_refused`,
@@ -77,19 +78,22 @@ Witnesses: `stand_snapshot`, `stand_snapshot_state`, `stand_snapshot_text`, `sta
 
 ### Acting and settling
 
-`click`, `type` and `scroll` name their target by stable id; `press` acts on what holds focus. Each acting verb is one
+`click`, `type`, `scroll` and `drag` name their target by stable id; `press` acts on what holds focus. Each acting verb is one
 settled step and returns its diff. An id the screen does not read is refused `stale` when an earlier screen of the
-session read it, else `not-found`; a `click` or a `type` on a target that cannot take it is refused `disabled`,
-`off-screen` or `covered`, in that order. `type` replaces what a control holds, and on a `select` it chooses the first
+session read it, else `not-found`; a `click`, `type` or `drag` on a target that cannot take it is refused `disabled`,
+`off-screen` or `covered`, in that order. `drag` presses on `id` (DOM element or canvas-declared virtual node), moves
+in `steps` (1 to 100, default 10) interpolated scroll-aware pointer steps to another element (`to`) or by a CSS-pixel
+offset (`dx`, `dy`, each -10,000 to 10,000, destination checked against logical viewport bounds), and releases with no
+button held; source and destination are validated against one snapshot before any pointer event runs. `type` replaces what a control holds, and on a `select` it chooses the first
 enabled option whose label starts with the text, on a `multiple` select that option alone with no click on a row, and
 it leaves no list open. A `click` on a drop-down `select` opens its list or closes the one standing, and a `click` on an
 open list's row chooses it. A `click` on a list box's row chooses it: a `multiple` select's, or a single select's whose
 `size` is above 1. `scroll` brings its target into view through every scrolling box that holds
-it and answers `in_view`. The five acting verbs wait on a page load in flight for up to `LOAD_WAIT`, 5 s of wall
+it and answers `in_view`. The six acting verbs wait on a page load in flight for up to `LOAD_WAIT`, 5 s of wall
 time, moving no time on the instance; a step that does not go quiet answers `settled: false` with its busy class.
 
 Witnesses: `stand_act_ids`, `stand_act_keys`, `stand_act_filled`, `stand_act_disabled`, `stand_act_obstructed`,
-`stand_act_scroll`, `stand_act_select`, `stand_act_popup`, `stand_act_states`, `stand_settle`, `stand_load_wait`.
+`stand_act_scroll`, `stand_act_drag`, `stand_act_select`, `stand_act_popup`, `stand_act_states`, `stand_settle`, `stand_load_wait`.
 
 ### Errors with the action
 
@@ -226,7 +230,7 @@ snapshot's order: a focusable element, one of an interactive role, one carrying 
 `mounted` left out), or one an owner's handler serves, as a select serves its options and groups. Each node names its
 stable id, its owner and `keyed`, whether its id is an author key. It also names each verb a call can name it by:
 the verb table's instance verbs that take an id, today `click` · `type` · `scroll` · `screenshot` · `layout` ·
-`canvas`, `layout` always without a cause and `canvas` without one on an app that can paint text. A verb that would
+`canvas` · `drag`, `layout` always without a cause and `canvas` without one on an app that can paint text. A verb that would
 be accepted now carries no cause. One that would be refused carries the cause the call would return, decided by the
 same check the call's own run meets before it acts, so the two agree by construction. `unkeyed_actionable` reads the
 same actionable rule, its listener reading the current handlers. At boot the seven served screens list 2, 7, 3, 11,
@@ -428,7 +432,7 @@ The driver's own refusal texts state three readings that are off:
 ### Pinned by a check
 
 - **The boolean model's two limits.** A mixed toggle reads unpressed, and a grammar or spelling error reads invalid.
-- **Only `click` and `layout` take a virtual node.** `type`, `scroll`, `screenshot` with an id and `canvas` read a
+- **Only `click`, `drag` and `layout` take a virtual node.** `type`, `scroll`, `screenshot` with an id and `canvas` read a
   canvas's virtual node `not-found`, and `actions` lists those four so; the lint holds none, Circle Drawer's
   overlapping circles reading no finding at 12 and 100 circles. A virtual node's `keyed` reads false. Pinned by
   `virtual_nodes_in_every_read`, `virtual_nodes_as_elements` and `stand_circle_nodes`.
@@ -516,7 +520,7 @@ The driver's own refusal texts state three readings that are off:
   can pass 10,000 bytes, held only by the 1,048,576-byte answer bound. `snapshot` alone reads a screen in parts. As
   measured at escher-0.2.0/chunks/2026-10-20-large-screen-in-parts/report.md.
 - **An unpaged actions answer.** `actions` takes no argument and answers the whole screen at once. Cells at boot reads
-  130,496 bytes for 678 nodes, held only by the answer bound. A `click` in the overlay scrollbar band of a box just
+  151,025 bytes for 678 nodes, held only by the answer bound. A `click` in the overlay scrollbar band of a box just
   scrolled reads accepted and dispatches nothing until the scrollbar fades.
 - **The `select` model's other limits.** A `multiple` select with no `size` lists every row; Ctrl+A is not modelled. A
   controlled app must

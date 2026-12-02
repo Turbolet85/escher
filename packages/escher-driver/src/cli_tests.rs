@@ -216,6 +216,80 @@ fn a_line_is_read_by_its_rules_in_order() {
             malformed(Fault::Missing("id")),
         ),
         (
+            &["drag", "--id", "a", "--to", "b", "--session", DIR],
+            instance("drag", &[("id", text("a")), ("to", text("b"))]),
+        ),
+        (
+            &[
+                "drag",
+                "--id",
+                "a",
+                "--dx",
+                "-25",
+                "--dy",
+                "40",
+                "--steps",
+                "5",
+                "--session",
+                DIR,
+            ],
+            instance(
+                "drag",
+                &[
+                    ("id", text("a")),
+                    ("dx", ArgValue::Number(-25)),
+                    ("dy", ArgValue::Number(40)),
+                    ("steps", ArgValue::Number(5)),
+                ],
+            ),
+        ),
+        (
+            &["drag", "--id", "a", "--session", DIR],
+            Line::Refused(Refusal::new(Cause::Malformed)),
+        ),
+        (
+            &[
+                "drag",
+                "--id",
+                "a",
+                "--dx",
+                "nope",
+                "--dy",
+                "0",
+                "--session",
+                DIR,
+            ],
+            malformed(Fault::WrongKind("dx")),
+        ),
+        (
+            &[
+                "drag",
+                "--id",
+                "a",
+                "--dx",
+                "10001",
+                "--dy",
+                "0",
+                "--session",
+                DIR,
+            ],
+            malformed(Fault::OutOfBound("dx")),
+        ),
+        (
+            &[
+                "drag",
+                "--id",
+                "a",
+                "--to",
+                "b",
+                "--steps",
+                "0",
+                "--session",
+                DIR,
+            ],
+            malformed(Fault::OutOfBound("steps")),
+        ),
+        (
             &["click", "--id", "save", "--session", DIR],
             instance("click", &[("id", text("save"))]),
         ),
@@ -526,7 +600,7 @@ fn a_line_is_read_by_its_rules_in_order() {
         // `start` on an app the binary does not boot.
         (&["start", "timer", "--session", DIR], Line::Usage),
     ];
-    assert_eq!(rows.len(), 119);
+    assert_eq!(rows.len(), 125);
     for (row, (words, read)) in rows.into_iter().enumerate() {
         assert!(line(words) == read, "row {row}");
     }
@@ -642,7 +716,7 @@ fn the_usage_line_is_built_from_the_table_and_the_apps() {
         usage(&APPS),
         "usage: <command> --session <dir>; commands: snapshot [--part <part>] | click --id \
          <id> | type --id <id> --text <text> | press --key <key> [--shift] [--ctrl] | advance --ms <milliseconds> | \
-         scroll --id <id> | screenshot [--id <id>] | lint | graph [--part <part>] | actions | layout --id <id> | canvas --id <id> [--full] [--part <part>] | start <app> \
+         scroll --id <id> | screenshot [--id <id>] | lint | graph [--part <part>] | actions | layout --id <id> | canvas --id <id> [--full] [--part <part>] | drag --id <id> [--to <id>] [--dx <pixels>] [--dy <pixels>] [--steps <steps>] | start <app> \
          [--record <dir>] | status | stop | help; host role: serve <app> --session <dir> [--record <dir>]; mcp role: mcp \
          [--record <dir>]; coverage role: coverage <app> <check>...; apps: counter | flight-booker"
     );

@@ -7,7 +7,7 @@ use blitz_test_harness::Busy;
 
 use super::*;
 
-const VERB_NAMES: [&str; 16] = [
+const VERB_NAMES: [&str; 17] = [
     "snapshot",
     "click",
     "type",
@@ -20,6 +20,7 @@ const VERB_NAMES: [&str; 16] = [
     "actions",
     "layout",
     "canvas",
+    "drag",
     "start",
     "status",
     "stop",
@@ -27,13 +28,13 @@ const VERB_NAMES: [&str; 16] = [
 ];
 
 #[test]
-fn the_sixteen_verbs_are_named_in_order_each_at_its_level() {
-    assert_eq!(VERBS.len(), 16);
+fn the_seventeen_verbs_are_named_in_order_each_at_its_level() {
+    assert_eq!(VERBS.len(), 17);
     let names: Vec<&str> = VERBS.iter().map(|verb| verb.name).collect();
     assert_eq!(names, VERB_NAMES);
     let levels: Vec<Level> = VERBS.iter().map(|verb| verb.level).collect();
     let stated = [
-        [Level::Instance; 12].as_slice(),
+        [Level::Instance; 13].as_slice(),
         &[Level::Session; 3],
         &[Level::Tool; 1],
     ]
@@ -52,7 +53,7 @@ fn the_sixteen_verbs_are_named_in_order_each_at_its_level() {
 
 #[test]
 fn every_verb_states_its_help_its_arguments_and_a_result() {
-    assert_eq!(VERBS.len(), 16);
+    assert_eq!(VERBS.len(), 17);
     let field_help = |verb: &VerbSpec, name: &str| {
         verb.fields
             .iter()
@@ -158,7 +159,7 @@ fn every_verb_states_its_help_its_arguments_and_a_result() {
     for (row, (stated, text)) in amended.into_iter().enumerate() {
         assert!(stated == Some(text), "row {row}");
     }
-    for acting in [&CLICK, &TYPE, &PRESS, &ADVANCE, &SCROLL] {
+    for acting in [&CLICK, &TYPE, &PRESS, &ADVANCE, &SCROLL, &DRAG] {
         assert_eq!(field_help(acting, "changed"), field_help(&CLICK, "changed"));
     }
     for verb in VERBS {
@@ -190,7 +191,7 @@ fn the_settled_help_states_the_load_wait_and_the_wait_ends_before_an_answer_read
     );
     assert_eq!(SETTLED.help, stated);
     assert_eq!(crate::LOAD_WAIT.subsec_nanos(), 0);
-    for acting in [&CLICK, &TYPE, &PRESS, &ADVANCE, &SCROLL] {
+    for acting in [&CLICK, &TYPE, &PRESS, &ADVANCE, &SCROLL, &DRAG] {
         assert!(acting.fields.contains(&SETTLED), "{}", acting.name);
     }
     assert!(crate::LOAD_WAIT < crate::wire::ANSWER_BOUND);
@@ -213,7 +214,7 @@ fn a_verb_is_found_by_its_exact_name_only() {
 fn each_verb_has_its_stated_shapes_and_the_key_list_its_twelve_names() {
     const ACTING: [&str; 5] = ["settled", "busy", "added", "removed", "changed"];
     type Args = &'static [(&'static str, ArgKind, bool)];
-    let rows: [(&str, Args, Vec<&str>); 16] = [
+    let rows: [(&str, Args, Vec<&str>); 17] = [
         (
             "snapshot",
             &[("part", ArgKind::Part, false)],
@@ -278,6 +279,17 @@ fn each_verb_has_its_stated_shapes_and_the_key_list_its_twelve_names() {
                 "canvas", "width", "height", "kinds", "depth", "digest", "text", "fonts", "images",
                 "part", "parts",
             ],
+        ),
+        (
+            "drag",
+            &[
+                ("id", ArgKind::Id, true),
+                ("to", ArgKind::Id, false),
+                ("dx", ArgKind::Pixels, false),
+                ("dy", ArgKind::Pixels, false),
+                ("steps", ArgKind::Steps, false),
+            ],
+            [&ACTING[..], &["caused", "caused_past"]].concat(),
         ),
         (
             "start",
@@ -416,6 +428,9 @@ fn each_verb_has_its_stated_shapes_and_the_key_list_its_twelve_names() {
     assert_eq!(MAX_TEXT_BYTES, 4096);
     assert_eq!(MAX_MILLISECONDS, 60_000);
     assert_eq!(MAX_PART, 1000);
+    assert_eq!(MAX_OFFSET, 10_000);
+    assert_eq!(MAX_DRAG_STEPS, 100);
+    assert_eq!(DEFAULT_DRAG_STEPS, 10);
     let arg_kinds = [
         (ArgKind::Id, "id", "1 to 1024 bytes of text"),
         (ArgKind::Text, "text", "0 to 4096 bytes of text"),
@@ -428,8 +443,14 @@ fn each_verb_has_its_stated_shapes_and_the_key_list_its_twelve_names() {
         ),
         (ArgKind::Name, "name", "1 to 32 bytes of a-z, 0-9 and -"),
         (ArgKind::Part, "part", "a whole number from 1 to 1000"),
+        (
+            ArgKind::Pixels,
+            "pixels",
+            "a whole number from -10000 to 10000",
+        ),
+        (ArgKind::Steps, "steps", "a whole number from 1 to 100"),
     ];
-    assert_eq!(arg_kinds.len(), 7);
+    assert_eq!(arg_kinds.len(), 9);
     for (kind, name, bound) in arg_kinds {
         assert_eq!(kind.name(), name);
         assert_eq!(kind.bound(), bound, "{name}");

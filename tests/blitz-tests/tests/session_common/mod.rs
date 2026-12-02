@@ -204,6 +204,54 @@ pub fn canvas_part(id: &str, part: i64) -> Call {
     )
 }
 
+/// The driver call that drags from `id` to `to` with default interpolated steps.
+pub fn drag_to(id: &str, to: &str) -> Call {
+    call(
+        "drag",
+        &[
+            ("id", ArgValue::Text(id.to_string())),
+            ("to", ArgValue::Text(to.to_string())),
+        ],
+    )
+}
+
+/// The driver call that drags from `id` to `to` in `steps` interpolated moves.
+pub fn drag_to_steps(id: &str, to: &str, steps: i64) -> Call {
+    call(
+        "drag",
+        &[
+            ("id", ArgValue::Text(id.to_string())),
+            ("to", ArgValue::Text(to.to_string())),
+            ("steps", ArgValue::Number(steps)),
+        ],
+    )
+}
+
+/// The driver call that drags from `id` by CSS-pixel offset `(dx, dy)` with default steps.
+pub fn drag_by(id: &str, dx: i64, dy: i64) -> Call {
+    call(
+        "drag",
+        &[
+            ("id", ArgValue::Text(id.to_string())),
+            ("dx", ArgValue::Number(dx)),
+            ("dy", ArgValue::Number(dy)),
+        ],
+    )
+}
+
+/// The driver call that drags from `id` by CSS-pixel offset `(dx, dy)` in `steps` moves.
+pub fn drag_by_steps(id: &str, dx: i64, dy: i64, steps: i64) -> Call {
+    call(
+        "drag",
+        &[
+            ("id", ArgValue::Text(id.to_string())),
+            ("dx", ArgValue::Number(dx)),
+            ("dy", ArgValue::Number(dy)),
+            ("steps", ArgValue::Number(steps)),
+        ],
+    )
+}
+
 /// Runs `call` on `session` through the driver and reads its outcome as a canvas answer — a
 /// summary, a whole dump or a part: `None` for a refused call and for any other outcome.
 pub fn canvased(session: &mut Session, call: &Call) -> Option<Outcome> {

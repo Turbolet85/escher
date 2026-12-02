@@ -248,12 +248,30 @@ fn a_recording_reads_back_as_the_calls_it_kept() {
             acted(),
         ),
         (
+            call("drag", &[("to", text("drop")), ("id", text("thumb"))]),
+            false,
+            acted(),
+        ),
+        (
+            call(
+                "drag",
+                &[
+                    ("steps", ArgValue::Number(4)),
+                    ("dy", ArgValue::Number(30)),
+                    ("dx", ArgValue::Number(-15)),
+                    ("id", text("thumb")),
+                ],
+            ),
+            false,
+            acted(),
+        ),
+        (
             call("click", &[("id", ArgValue::Number(7))]),
             false,
             not_found,
         ),
     ];
-    assert_eq!(calls.len(), 16);
+    assert_eq!(calls.len(), 18);
     for (row, (call, masked, answer)) in calls.iter().enumerate() {
         assert!(recording.record(call, *masked, answer), "row {row}");
     }
@@ -324,6 +342,12 @@ fn a_recording_reads_back_as_the_calls_it_kept() {
     // A press's flags are kept in the schema's order: key, shift, then ctrl.
     assert!(text.contains(
         r#"{"tool":"press","arguments":{"key":"arrow-down","ctrl":true},"accepted":true,"digest":""#
+    ));
+    assert!(text.contains(
+        r#"{"tool":"drag","arguments":{"id":"thumb","to":"drop"},"accepted":true,"digest":""#
+    ));
+    assert!(text.contains(
+        r#"{"tool":"drag","arguments":{"id":"thumb","dx":-15,"dy":30,"steps":4},"accepted":true,"digest":""#
     ));
     assert!(text.contains(r#"{"tool":"graph","arguments":{"part":2},"accepted":true,"digest":""#));
     assert!(text.ends_with("}\n]\n"));
@@ -537,8 +561,12 @@ fn a_check_in_the_grammar_is_read() {
             OPENING,
             r#"{"tool":"canvas","arguments":{"id":"c","full":true,"part":2},"accepted":true,"digest":"0123456789abcdef","answer":{"canvas":true,"text":"","fonts":[],"images":[],"part":2,"parts":3}}"#,
         ]),
+        check(&[
+            OPENING,
+            r#"{"tool":"drag","arguments":{"id":"thumb","dx":-10,"dy":20,"steps":5},"accepted":true,"digest":"0123456789abcdef","answer":{"settled":true,"added":[],"removed":[],"changed":[]}}"#,
+        ]),
     ];
-    assert_eq!(rows.len(), 9);
+    assert_eq!(rows.len(), 10);
     for (row, bytes) in rows.iter().enumerate() {
         assert!(Check::from_bytes(bytes).is_ok(), "row {row}");
     }

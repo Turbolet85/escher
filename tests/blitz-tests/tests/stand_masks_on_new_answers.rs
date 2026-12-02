@@ -27,7 +27,8 @@ mod session_common;
 #[cfg(unix)]
 use session_common::state_dir;
 use session_common::{
-    actions, canvas, canvas_full, graph, layout, mcp_result_text, snapshot, tool_call, type_into,
+    actions, canvas, canvas_full, drag_by, drag_to, graph, layout, mcp_result_text, snapshot,
+    tool_call, type_into,
 };
 
 /// What the check types into the password input: synthetic, and no part of any id or name.
@@ -136,11 +137,26 @@ fn the_graph_actions_and_layout_answers_hold_no_masked_value() {
         );
         assert!(holds_no_value(&text), "{at}: the snapshot holds no value");
 
-        let calls = [graph(), actions(), layout(SECRET), layout(UPLOAD)];
+        let calls = [
+            graph(),
+            actions(),
+            layout(SECRET),
+            layout(UPLOAD),
+            drag_by(SECRET, 0, 0),
+            drag_to(SECRET, SECRET),
+        ];
         for (index, call) in calls.iter().enumerate() {
             let line = answer(&mut session, call, at, index);
             assert!(holds_no_value(&line), "{at}: answer {index} holds no value");
         }
+        let upload_drag = match session.run(&drag_to(SECRET, UPLOAD)) {
+            Ok(outcome) => outcome.to_json(),
+            Err(refusal) => refusal.to_json(),
+        };
+        assert!(
+            holds_no_value(&upload_drag),
+            "{at}: drag naming file input holds no value"
+        );
     }
 }
 

@@ -19,6 +19,12 @@ pub enum ArgKind {
     /// A part of a screen read in parts, counted from 1: a whole number from 1 to
     /// [`MAX_PART`](super::MAX_PART).
     Part,
+    /// A signed CSS-pixel offset, from -[`MAX_OFFSET`](super::MAX_OFFSET) to
+    /// [`MAX_OFFSET`](super::MAX_OFFSET).
+    Pixels,
+    /// A count of interpolated pointer moves, from 1 to
+    /// [`MAX_DRAG_STEPS`](super::MAX_DRAG_STEPS).
+    Steps,
 }
 
 impl ArgKind {
@@ -32,6 +38,8 @@ impl ArgKind {
             ArgKind::Milliseconds => "milliseconds",
             ArgKind::Name => "name",
             ArgKind::Part => "part",
+            ArgKind::Pixels => "pixels",
+            ArgKind::Steps => "steps",
         }
     }
 
@@ -45,6 +53,8 @@ impl ArgKind {
             ArgKind::Milliseconds => "a whole number from 1 to 60000",
             ArgKind::Name => "1 to 32 bytes of a-z, 0-9 and -",
             ArgKind::Part => "a whole number from 1 to 1000",
+            ArgKind::Pixels => "a whole number from -10000 to 10000",
+            ArgKind::Steps => "a whole number from 1 to 100",
         }
     }
 }

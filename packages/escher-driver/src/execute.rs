@@ -46,7 +46,7 @@ pub enum Outcome {
         /// How many parts the screen reads as.
         parts: u32,
     },
-    /// What `click`, `type` and `press` return.
+    /// What `click`, `type`, `press` and `drag` return.
     Acted {
         /// Whether the app went quiet after the step.
         settled: bool,
@@ -306,6 +306,11 @@ impl Session {
                 explanation: self.layout(id)?,
             }),
             Command::Canvas { ref id, full, part } => Ok(canvas(self.canvas(id)?, full, part)),
+            Command::Drag {
+                ref id,
+                ref destination,
+                steps,
+            } => crate::drag::run(harness, seen, span, id, destination, steps),
         }
     }
 }
@@ -774,6 +779,11 @@ impl Target {
         self.node
     }
 
+    /// The centre of the element's bounds, relative to the viewport.
+    pub(crate) fn centre(&self) -> (f64, f64) {
+        self.centre
+    }
+
     /// The target as the virtual node `id` a canvas declares, acted on through that canvas.
     pub(crate) fn into_virtual(mut self, id: &str) -> Self {
         self.virtual_id = Some(id.to_string());
@@ -788,7 +798,7 @@ fn read_screen(harness: &Harness<DioxusDocument>, seen: &mut SeenIds) -> Snapsho
     screen
 }
 
-fn record(seen: &mut SeenIds, screen: &Snapshot) {
+pub(crate) fn record(seen: &mut SeenIds, screen: &Snapshot) {
     for node in screen.nodes() {
         seen.record(&node.id);
     }
@@ -796,7 +806,11 @@ fn record(seen: &mut SeenIds, screen: &Snapshot) {
 
 /// The element `id` names on `screen`: the node the snapshot lists under the id, where the
 /// first element whose stable id is `id`, in document order, still resolves.
-fn locate(harness: &Harness<DioxusDocument>, screen: &Snapshot, id: &str) -> Option<Target> {
+pub(crate) fn locate(
+    harness: &Harness<DioxusDocument>,
+    screen: &Snapshot,
+    id: &str,
+) -> Option<Target> {
     let listed = screen.get(id)?;
     let (node, _) = harness
         .doc
@@ -809,7 +823,7 @@ fn locate(harness: &Harness<DioxusDocument>, screen: &Snapshot, id: &str) -> Opt
 /// The virtual node `id` names on `screen`: the node the snapshot lists under the id, acted on
 /// at its region's centre on its canvas, the first element whose stable id is the id's owner,
 /// the text before [`VIRTUAL_KEY_SEPARATOR`].
-fn locate_virtual(
+pub(crate) fn locate_virtual(
     harness: &Harness<DioxusDocument>,
     screen: &Snapshot,
     id: &str,
@@ -851,9 +865,9 @@ pub(crate) fn target_of(
     })
 }
 
-/// The verbs a canvas's virtual node id is taken by: `click` and `layout`. Every other verb that
-/// names an element reads such an id not found, through [`resolve`].
-const VIRTUAL_ID_VERBS: [&VerbSpec; 2] = [&schema::CLICK, &schema::LAYOUT];
+/// The verbs a canvas's virtual node id is taken by: `click`, `drag` and `layout`. Every other
+/// verb that names an element reads such an id not found, through [`resolve`].
+const VIRTUAL_ID_VERBS: [&VerbSpec; 3] = [&schema::CLICK, &schema::LAYOUT, &schema::DRAG];
 
 /// Whether the verb `spec` names takes a canvas's virtual node id; [`resolve_for`] and
 /// [`Session::actions`](crate::Session::actions) both read it, so a listed cause and a call's
@@ -865,7 +879,8 @@ pub(crate) fn takes_virtual_id(spec: &VerbSpec) -> bool {
 /// Reads the screen and finds the element `id` names on it, or refuses: as stale when an
 /// earlier screen of the session read the id, as not found when none did. The screen read
 /// here is recorded once that answer is decided. An id holding [`VIRTUAL_KEY_SEPARATOR`] is
-/// refused not found: only `click` and `layout` take one, through [`resolve_for`].
+/// refused not found: only `click`, `drag` and `layout` take one, through [`resolve_for`] or
+/// `drag::run`.
 pub(crate) fn resolve(
     harness: &Harness<DioxusDocument>,
     seen: &mut SeenIds,
@@ -886,9 +901,9 @@ pub(crate) fn resolve(
     }
 }
 
-/// [`resolve`] for the verb `spec` names. For `click` and `layout`, the verbs a canvas's virtual
-/// node takes ([`takes_virtual_id`]), an id holding [`VIRTUAL_KEY_SEPARATOR`] that the screen
-/// lists is found on its canvas, at its region's centre; one it does not list is refused as
+/// [`resolve`] for the verb `spec` names. For `click`, `drag` and `layout`, the verbs a canvas's
+/// virtual node takes ([`takes_virtual_id`]), an id holding [`VIRTUAL_KEY_SEPARATOR`] that the
+/// screen lists is found on its canvas, at its region's centre; one it does not list is refused as
 /// stale or not found, as any id.
 pub(crate) fn resolve_for(
     harness: &Harness<DioxusDocument>,
@@ -944,7 +959,7 @@ pub(crate) fn check_target(
     target: &Target,
 ) -> Result<Cleared, Refusal> {
     match command {
-        Command::Click { .. } | Command::Type { .. } => {
+        Command::Click { .. } | Command::Type { .. } | Command::Drag { .. } => {
             let (x, y) = action_point(harness, target)?;
             Ok(Cleared::Point(x, y))
         }
@@ -970,9 +985,12 @@ pub(crate) fn check_target(
     }
 }
 
-/// The page point a `click` or a `type` on `target` lands at, the centre of its bounds — or
-/// the first reason it cannot take the action: not enabled, then out of view, then covered.
-fn action_point(harness: &Harness<DioxusDocument>, target: &Target) -> Result<(f32, f32), Refusal> {
+/// The page point a `click`, `type` or `drag` on `target` lands at, the centre of its bounds —
+/// or the first reason it cannot take the action: not enabled, then out of view, then covered.
+pub(crate) fn action_point(
+    harness: &Harness<DioxusDocument>,
+    target: &Target,
+) -> Result<(f32, f32), Refusal> {
     if target.enabled == Some(false) {
         return Err(Refusal::new(Cause::Disabled));
     }
@@ -993,7 +1011,7 @@ fn action_point(harness: &Harness<DioxusDocument>, target: &Target) -> Result<(f
 /// Whether the centre of `target` can be seen: inside the viewport and inside the visible
 /// part of every scrolling box that holds the element. Read from geometry, never from a hit:
 /// a hit at a point scrolled out of view answers what shows there, which reads as covered.
-fn in_view(harness: &Harness<DioxusDocument>, target: &Target) -> bool {
+pub(crate) fn in_view(harness: &Harness<DioxusDocument>, target: &Target) -> bool {
     let (x, y) = target.centre;
     harness
         .base()
@@ -1125,7 +1143,7 @@ fn settled_step(
     (busy, before.diff(&after), after, caused)
 }
 
-fn acted(
+pub(crate) fn acted(
     harness: &mut Harness<DioxusDocument>,
     seen: &mut SeenIds,
     span: &Span,
@@ -1206,12 +1224,12 @@ mod tests {
     use crate::schema::VERBS;
 
     #[test]
-    fn click_and_layout_alone_take_a_virtual_id() {
+    fn click_drag_and_layout_alone_take_a_virtual_id() {
         let taking: Vec<&str> = crate::actions::target_verbs()
             .filter(|spec| takes_virtual_id(spec))
             .map(|spec| spec.name)
             .collect();
-        assert_eq!(taking, ["click", "layout"]);
+        assert_eq!(taking, ["click", "layout", "drag"]);
     }
 
     #[test]
@@ -1277,7 +1295,7 @@ mod tests {
             .flat_map(|verb| verb.args)
             .map(|argument| argument.name)
             .collect();
-        assert_eq!(arguments.len(), 16);
+        assert_eq!(arguments.len(), 21);
         for (row, field) in SPAN_FIELDS.iter().enumerate() {
             assert!(!arguments.contains(field), "row {row}");
         }

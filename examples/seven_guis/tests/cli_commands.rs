@@ -158,7 +158,7 @@ impl Session {
 
 #[test]
 fn each_task_starts_answers_and_stops() {
-    assert_eq!(VERBS.len(), 16);
+    assert_eq!(VERBS.len(), 17);
     for (index, task) in TASKS.into_iter().enumerate() {
         let dir = state_dir(&format!("cc-life-{index}"));
         clear(&dir);
@@ -243,7 +243,7 @@ fn each_task_starts_answers_and_stops() {
 #[test]
 fn each_verb_is_accepted_and_answers_its_fields() {
     let crud = Session::start("cc-verbs", "crud");
-    let rows: [(&str, &[&str]); 6] = [
+    let rows: [(&str, &[&str]); 7] = [
         ("snapshot", &["snapshot"]),
         ("click", &["click", "--id", "crud-create"]),
         (
@@ -253,6 +253,20 @@ fn each_verb_is_accepted_and_answers_its_fields() {
         ("press", &["press", "--key", "tab"]),
         ("press", &["press", "--key", "tab", "--shift"]),
         ("scroll", &["scroll", "--id", "crud-create"]),
+        (
+            "drag",
+            &[
+                "drag",
+                "--id",
+                "crud-list",
+                "--dx",
+                "10",
+                "--dy",
+                "10",
+                "--steps",
+                "3",
+            ],
+        ),
     ];
     for (row, (name, args)) in rows.into_iter().enumerate() {
         let answer = crud.accepted(args);
@@ -624,7 +638,7 @@ fn actions_answers_one_line_of_the_actionable_nodes() {
     let answer = counter.accepted(&["actions"]);
     assert!(keys(&answer) == fields("actions"), "the read's fields");
     assert!(
-        answer.contains(r#"{"id":"counter-increment","keyed":true,"verbs":[{"verb":"click"},{"verb":"type"},{"verb":"scroll"},{"verb":"screenshot"},{"verb":"layout"},{"verb":"canvas"}]}"#),
+        answer.contains(r#"{"id":"counter-increment","keyed":true,"verbs":[{"verb":"click"},{"verb":"type"},{"verb":"scroll"},{"verb":"screenshot"},{"verb":"layout"},{"verb":"canvas"},{"verb":"drag"}]}"#),
         "the button's node reads keyed with every verb accepted"
     );
     let ran = counter.run(&["actions", "--id", NOBODY]);

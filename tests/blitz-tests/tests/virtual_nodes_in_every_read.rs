@@ -22,7 +22,7 @@ use fixtures::{
 #[cfg(unix)]
 use session_common::snapshot;
 use session_common::{
-    act, actioned, actions, canvas, click, explained, focused, graph, graphed, layout,
+    act, actioned, actions, canvas, click, drag_to, explained, focused, graph, graphed, layout,
     refused_unchanged, screenshot_of, scroll, type_into,
 };
 
@@ -100,20 +100,36 @@ fn the_graph_holds_each_virtual_node_owned_by_its_canvas() {
 }
 
 /// The causes `actions` lists for each virtual node, in [`VIRTUAL_IDS`]'s order, per target
-/// verb in the table's order: `click`, `type`, `scroll`, `screenshot`, `layout`, `canvas`.
-const VIRTUAL_CAUSES: [[Option<Cause>; 6]; 5] = {
+/// verb in the table's order: `click`, `type`, `scroll`, `screenshot`, `layout`, `canvas`, `drag`.
+const VIRTUAL_CAUSES: [[Option<Cause>; 7]; 5] = {
     const N: Option<Cause> = Some(Cause::NotFound);
     [
-        [None, N, N, N, None, N],
-        [None, N, N, N, None, N],
-        [Some(Cause::Disabled), N, N, N, None, N],
-        [Some(Cause::Covered), N, N, N, None, N],
-        [Some(Cause::OffScreen), N, N, N, None, N],
+        [None, N, N, N, None, N, None],
+        [None, N, N, N, None, N, None],
+        [
+            Some(Cause::Disabled),
+            N,
+            N,
+            N,
+            None,
+            N,
+            Some(Cause::Disabled),
+        ],
+        [Some(Cause::Covered), N, N, N, None, N, Some(Cause::Covered)],
+        [
+            Some(Cause::OffScreen),
+            N,
+            N,
+            N,
+            None,
+            N,
+            Some(Cause::OffScreen),
+        ],
     ]
 };
 
 /// The call of each target verb naming `id`, in the table's order.
-fn target_calls(id: &str) -> [Call; 6] {
+fn target_calls(id: &str) -> [Call; 7] {
     [
         click(id),
         type_into(id, ""),
@@ -121,6 +137,7 @@ fn target_calls(id: &str) -> [Call; 6] {
         screenshot_of(id),
         layout(id),
         canvas(id),
+        drag_to(id, id),
     ]
 }
 
@@ -144,8 +161,17 @@ fn actions_lists_each_virtual_node_with_the_cause_its_call_returns() {
             );
             let verbs: Vec<&str> = node.verbs.iter().map(|reading| reading.verb).collect();
             assert!(
-                verbs == ["click", "type", "scroll", "screenshot", "layout", "canvas"],
-                "{at}: row {row}: all six target verbs"
+                verbs
+                    == [
+                        "click",
+                        "type",
+                        "scroll",
+                        "screenshot",
+                        "layout",
+                        "canvas",
+                        "drag"
+                    ],
+                "{at}: row {row}: all seven target verbs"
             );
             let causes: Vec<Option<Cause>> =
                 node.verbs.iter().map(|reading| reading.cause).collect();

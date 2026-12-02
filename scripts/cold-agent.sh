@@ -51,9 +51,9 @@ SERVER_LOG = os.path.join(STATE, "server.log")
 CHECK = os.path.join(STATE, "check.json")
 RECORD = os.path.join(STATE, "record")
 PREFIX = "mcp__escher__"
-VERBS = ("snapshot", "click", "type", "press", "advance", "scroll", "screenshot", "lint", "graph", "actions", "layout", "canvas", "start", "status", "stop", "help")
+VERBS = ("snapshot", "click", "type", "press", "advance", "scroll", "screenshot", "lint", "graph", "actions", "layout", "canvas", "drag", "start", "status", "stop", "help")
 TOOLS = {PREFIX + verb for verb in VERBS}
-ACTING = {"click", "type", "press", "advance", "scroll"}
+ACTING = {"click", "type", "press", "advance", "scroll", "drag"}
 SPACER = "task-header-spacer"
 # Each app's done state as its snapshot text reads it: every `contains` text present, no `lacks` text.
 DONE = {

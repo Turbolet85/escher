@@ -53,8 +53,8 @@ use tracing::{Event, Metadata, Subscriber};
 mod fixtures;
 mod session_common;
 use session_common::{
-    canvas, canvas_full, click, graph_part, hold, layout, mcp_tool_result, press, press_ctrl,
-    screenshot, serve_lines, shot, slug, snapshot,
+    canvas, canvas_full, click, drag_by_steps, drag_to, graph_part, hold, layout, mcp_tool_result,
+    press, press_ctrl, screenshot, serve_lines, shot, slug, snapshot,
 };
 
 /// The lean tasks, as the binary hands them to the server.
@@ -1166,5 +1166,78 @@ fn a_held_timer_gets_its_time_step_through_start() {
             advanced.contains(r#""advanced_ms":1000"#),
             "{mode}: the Timer moved the time asked"
         );
+    }
+}
+
+#[test]
+fn a_drag_tool_call_lists_executes_and_parents_its_command() {
+    for incremental in [false, true] {
+        let mode = if incremental { "incremental" } else { "full" };
+        let requests = [
+            request(1, "tools/list", "{}"),
+            tool_call(2, "start", r#"{"app":"counter"}"#),
+            tool_call(
+                3,
+                "drag",
+                r#"{"id":"counter-increment","to":"counter-increment"}"#,
+            ),
+            tool_call(
+                4,
+                "drag",
+                r#"{"id":"counter-increment","dx":0,"dy":0,"steps":2}"#,
+            ),
+            tool_call(5, "drag", r#"{"id":"counter-increment"}"#),
+            tool_call(6, "stop", "{}"),
+        ];
+        let recorder = Recorder::default();
+        let replies =
+            tracing::subscriber::with_default(recorder.clone(), || serve(&requests, incremental));
+        assert_eq!(replies.len(), 6, "{mode}: one reply per request");
+        assert!(
+            replies[0].contains(r#""name":"drag""#),
+            "{mode}: tools/list includes drag"
+        );
+
+        let (mut direct, _ticks) = hold(LeanTask::Counter, incremental);
+        let expected_to = direct
+            .run(&drag_to("counter-increment", "counter-increment"))
+            .expect("direct drag to runs")
+            .to_json();
+        let expected_offset = direct
+            .run(&drag_by_steps("counter-increment", 0, 0, 2))
+            .expect("direct drag offset runs")
+            .to_json();
+        assert!(
+            result(&replies[2]) == (false, expected_to),
+            "{mode}: drag to matches direct run"
+        );
+        assert!(
+            result(&replies[3]) == (false, expected_offset),
+            "{mode}: drag offset matches direct run"
+        );
+        let (is_error, text) = result(&replies[4]);
+        assert!(
+            is_error && remedied(&text) == Some(Cause::Malformed),
+            "{mode}: drag without destination is refused malformed"
+        );
+
+        let recorded = recorder.0.lock().unwrap();
+        let drags = tool_calls(&recorded, "drag");
+        assert_eq!(drags.len(), 3, "{mode}: one tool_call per drag");
+        for (index, at) in drags[..2].iter().enumerate() {
+            let children: Vec<&Seen> = recorded
+                .spans
+                .iter()
+                .filter(|seen| seen.name == "command" && seen.parent == Some(*at))
+                .collect();
+            assert!(
+                children.len() == 1
+                    && children[0]
+                        .fields
+                        .iter()
+                        .any(|(field, value)| *field == "verb" && value == "drag"),
+                "{mode}: drag {index} parents one drag command"
+            );
+        }
     }
 }

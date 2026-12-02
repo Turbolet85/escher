@@ -1,8 +1,10 @@
 //! What can be asked of the driver: the verb set, each verb with its argument shapes and its
 //! result shape, stated as data.
 
+mod drag;
 mod spec;
 
+pub(crate) use drag::DRAG;
 pub use spec::{ArgKind, ArgSpec, FieldKind, FieldSpec, Level, VerbSpec};
 
 /// The longest element id an argument admits, in bytes.
@@ -17,6 +19,15 @@ pub const MAX_MILLISECONDS: u32 = 60_000;
 /// The highest part of a screen a `snapshot`, of a graph a `graph`, or of a dump a `canvas`, may
 /// ask for.
 pub const MAX_PART: u32 = 1000;
+
+/// The largest absolute CSS-pixel offset a `drag` call admits on either axis.
+pub const MAX_OFFSET: i32 = 10_000;
+
+/// The most interpolated pointer moves a `drag` call admits.
+pub const MAX_DRAG_STEPS: u32 = 100;
+
+/// The interpolated pointer moves a `drag` call runs when `steps` is absent.
+pub const DEFAULT_DRAG_STEPS: u32 = 10;
 
 /// The names a `key` argument admits.
 pub const KEY_NAMES: [&str; 12] = [
@@ -130,14 +141,14 @@ pub const NODE_FIELDS: [NodeFieldSpec; 15] = [
     },
 ];
 
-const SETTLED: FieldSpec = FieldSpec {
+pub(super) const SETTLED: FieldSpec = FieldSpec {
     name: "settled",
     kind: FieldKind::Flag,
     always: true,
     help: "whether the app went quiet after the step, a load in flight waited for up to 5 s",
 };
 
-const BUSY: FieldSpec = FieldSpec {
+pub(super) const BUSY: FieldSpec = FieldSpec {
     name: "busy",
     kind: FieldKind::Busy,
     always: false,
@@ -145,14 +156,14 @@ const BUSY: FieldSpec = FieldSpec {
            ran and is not rolled back",
 };
 
-const ADDED: FieldSpec = FieldSpec {
+pub(super) const ADDED: FieldSpec = FieldSpec {
     name: "added",
     kind: FieldKind::Nodes,
     always: true,
     help: "the elements on the screen after the step that were not on it before",
 };
 
-const REMOVED: FieldSpec = FieldSpec {
+pub(super) const REMOVED: FieldSpec = FieldSpec {
     name: "removed",
     kind: FieldKind::Ids,
     always: true,
@@ -160,7 +171,7 @@ const REMOVED: FieldSpec = FieldSpec {
            after",
 };
 
-const CHANGED: FieldSpec = FieldSpec {
+pub(super) const CHANGED: FieldSpec = FieldSpec {
     name: "changed",
     kind: FieldKind::Nodes,
     always: true,
@@ -178,7 +189,7 @@ const ADVANCED_MS: FieldSpec = FieldSpec {
     help: "the time the session's clock moved, in milliseconds: exactly `ms`",
 };
 
-const CAUSED: FieldSpec = FieldSpec {
+pub(super) const CAUSED: FieldSpec = FieldSpec {
     name: "caused",
     kind: FieldKind::Entries,
     always: false,
@@ -207,7 +218,7 @@ const CAUSED: FieldSpec = FieldSpec {
            boundary factory shadows the session's, so an error its boundaries take is not reported",
 };
 
-const CAUSED_PAST: FieldSpec = FieldSpec {
+pub(super) const CAUSED_PAST: FieldSpec = FieldSpec {
     name: "caused_past",
     kind: FieldKind::Entries,
     always: false,
@@ -883,11 +894,11 @@ pub(crate) const HELP: VerbSpec = VerbSpec {
     ],
 };
 
-/// The verb set, in the schema's order: the twelve verbs asked of the held instance, the three
+/// The verb set, in the schema's order: the thirteen verbs asked of the held instance, the three
 /// asked of the session, then `help`, asked of the tool itself.
 pub const VERBS: &[VerbSpec] = &[
     SNAPSHOT, CLICK, TYPE, PRESS, ADVANCE, SCROLL, SCREENSHOT, LINT, GRAPH, ACTIONS, LAYOUT,
-    CANVAS, START, STATUS, STOP, HELP,
+    CANVAS, DRAG, START, STATUS, STOP, HELP,
 ];
 
 /// One way a run of the command line ends: its status, its name and what it means.

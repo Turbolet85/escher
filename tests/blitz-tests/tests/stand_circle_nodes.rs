@@ -29,8 +29,9 @@ mod session_common;
 use common::{CIRCLE_NODE_CAUSES, CIRCLE_SPILLS};
 use session_common::{
     CIRCLE_CANVAS as CANVAS, act, actioned, actions, advance, canvas, canvas_full, canvas_part,
-    canvased, carried, circle_drawer, click, draw, explained, graph, graphed, layout, lint, linted,
-    mcp_result_text, press, refused, refused_unchanged, screenshot_of, scroll, type_into,
+    canvased, carried, circle_drawer, click, drag_to, draw, explained, graph, graphed, layout,
+    lint, linted, mcp_result_text, press, refused, refused_unchanged, screenshot_of, scroll,
+    type_into,
 };
 
 /// The stated tolerance of a bounds reading, read inclusively.
@@ -733,7 +734,7 @@ fn the_focus_events_of_a_canvas_click() {
     }
 }
 /// The call of each target verb naming `id`, in the table's order.
-fn target_calls(id: &str) -> [Call; 6] {
+fn target_calls(id: &str) -> [Call; 7] {
     [
         click(id),
         type_into(id, ""),
@@ -741,6 +742,7 @@ fn target_calls(id: &str) -> [Call; 6] {
         screenshot_of(id),
         layout(id),
         canvas(id),
+        drag_to(id, id),
     ]
 }
 
@@ -779,7 +781,7 @@ fn the_graph_actions_layout_and_exploration_read_each_circle_by_id() {
             let causes: Vec<Option<Cause>> = a.verbs.iter().map(|v| v.cause).collect();
             assert!(
                 causes == CIRCLE_NODE_CAUSES,
-                "{at}: row {row}: click and layout free, the rest not found"
+                "{at}: row {row}: click, layout and drag free, the rest not found"
             );
             let Some(explanation) = explained(&mut session, &layout(id)) else {
                 panic!("{at}: row {row}: the layout is accepted");

@@ -177,9 +177,15 @@ fn mcp_flow(record: Option<&std::path::Path>) {
             true,
             false,
         ),
+        (
+            "drag",
+            r#"{"id":"crud-list","dx":10,"dy":10,"steps":3}"#.to_string(),
+            true,
+            false,
+        ),
         ("stop", "{}".to_string(), false, false),
     ];
-    assert_eq!(calls.len(), 15);
+    assert_eq!(calls.len(), 16);
     for (index, (name, arguments, _, is_error)) in calls.iter().enumerate() {
         let id = index as u32 + 2;
         speaker.send(tool_call(id, name, arguments).as_bytes());

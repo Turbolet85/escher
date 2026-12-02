@@ -1,7 +1,7 @@
 //! The `escher-session` binary in its `mcp` role, run as a child the way an MCP client runs it:
 //! it answers `initialize` in the revision asked for and `2025-11-25` to one it does not speak,
-//! lists exactly the sixteen verbs of the driver's table as tools, `screenshot`, `lint`,
-//! `graph`, `actions`, `layout` and `canvas` before `start` and `help` last, answers a `screenshot` tool call with an
+//! lists exactly the seventeen verbs of the driver's table as tools, `screenshot`, `lint`,
+//! `graph`, `actions`, `layout`, `canvas` and `drag` before `start` and `help` last, answers a `screenshot` tool call with an
 //! image block, then a text block, a `lint` tool call on a fresh Counter with the line of its
 //! empty findings, a `graph` tool call with the line of its UI graph, an `actions` tool call with
 //! the line of its actionable nodes, a `layout` tool call with the same bytes the command line's
@@ -127,10 +127,10 @@ fn the_mcp_role_completes_the_counter_flow_by_tool_calls_alone() {
         "tools/list answers the tools"
     );
     let verbs: Vec<&str> = VERBS.iter().map(|verb| verb.name).collect();
-    assert_eq!(verbs.len(), 16);
+    assert_eq!(verbs.len(), 17);
     assert!(
         names(&listing) == verbs,
-        "the tools are the table's sixteen verbs in its order"
+        "the tools are the table's seventeen verbs in its order"
     );
     let at = |name: &str| verbs.iter().position(|verb| *verb == name);
     assert!(
@@ -139,9 +139,10 @@ fn the_mcp_role_completes_the_counter_flow_by_tool_calls_alone() {
             && at("graph").map(|at| at + 1) == at("actions")
             && at("actions").map(|at| at + 1) == at("layout")
             && at("layout").map(|at| at + 1) == at("canvas")
-            && at("canvas") < at("start")
+            && at("canvas").map(|at| at + 1) == at("drag")
+            && at("drag") < at("start")
             && at("help") == Some(verbs.len() - 1),
-        "screenshot, lint, graph, actions, layout and canvas stand before start, and help last"
+        "screenshot, lint, graph, actions, layout, canvas and drag stand before start, and help last"
     );
     let described = listing
         .split_once(r#"{"name":"screenshot","description":""#)
@@ -374,7 +375,7 @@ fn an_actions_tool_call_answers_its_line_of_the_actionable_nodes() {
     let actioned = accepted(&mut speaker, 2, "actions", "{}");
     assert!(
         actioned.starts_with(r#"{"nodes":["#)
-            && actioned.contains(r#"{"id":"counter-increment","keyed":true,"verbs":[{"verb":"click"},{"verb":"type"},{"verb":"scroll"},{"verb":"screenshot"},{"verb":"layout"},{"verb":"canvas"}]}"#),
+            && actioned.contains(r#"{"id":"counter-increment","keyed":true,"verbs":[{"verb":"click"},{"verb":"type"},{"verb":"scroll"},{"verb":"screenshot"},{"verb":"layout"},{"verb":"canvas"},{"verb":"drag"}]}"#),
         "a fresh Counter's read lists its button with every verb accepted"
     );
     let (is_error, refused) = call(
@@ -568,6 +569,73 @@ fn a_fresh_counters_snapshot_reads_the_same_through_mcp_and_the_command_line() {
     assert!(
         through_mcp == through_command_line,
         "the screen reads {} bytes through mcp and {} through the command line",
+        through_mcp.len(),
+        through_command_line.len()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_drag_reads_the_same_through_mcp_and_the_command_line() {
+    use common::{Started, clear, client, state_dir, text};
+
+    let mut speaker = mcp();
+    accepted(&mut speaker, 1, "start", r#"{"app":"counter"}"#);
+    let through_mcp = accepted(
+        &mut speaker,
+        2,
+        "drag",
+        r#"{"id":"counter-increment","dx":0,"dy":0,"steps":2}"#,
+    );
+    let (is_error, refused) = call(&mut speaker, 3, "drag", r#"{"id":"counter-increment"}"#);
+    assert!(
+        is_error && cause(&refused) == Some("malformed"),
+        "a drag with no destination is refused malformed"
+    );
+    accepted(&mut speaker, 4, "stop", "{}");
+    assert_eq!(
+        speaker.close().status,
+        Some(0),
+        "the mcp role ends with status 0"
+    );
+
+    let dir = state_dir("ms-drag");
+    clear(&dir);
+    let at = text(&dir);
+    let ran = client(BINARY, &["start", "counter", "--session", at]);
+    assert_eq!(ran.status, Some(0), "the command line starts a session");
+    let _started = Started {
+        dir: dir.clone(),
+        pid: number(ran.line(), "pid"),
+    };
+    let ran = client(
+        BINARY,
+        &[
+            "drag",
+            "--id",
+            "counter-increment",
+            "--dx",
+            "0",
+            "--dy",
+            "0",
+            "--steps",
+            "2",
+            "--session",
+            at,
+        ],
+    );
+    assert_eq!(ran.status, Some(0), "the command line drags the button");
+    let through_command_line = ran.line().to_string();
+    let ran = client(BINARY, &["stop", "--session", at]);
+    assert_eq!(ran.status, Some(0), "the command line stops the session");
+
+    assert!(
+        through_mcp.starts_with(r#"{"settled":true,"#),
+        "the drag settled"
+    );
+    assert!(
+        through_mcp == through_command_line,
+        "the drag reads {} bytes through mcp and {} through the command line",
         through_mcp.len(),
         through_command_line.len()
     );

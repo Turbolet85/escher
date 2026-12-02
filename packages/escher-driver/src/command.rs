@@ -4,8 +4,8 @@ use serde_json::{Map, Value};
 
 use crate::refusal::{Cause, Fault, Refusal};
 use crate::schema::{
-    self, ArgKind, ArgSpec, Level, MAX_ID_BYTES, MAX_MILLISECONDS, MAX_PART, MAX_TEXT_BYTES,
-    VerbSpec,
+    self, ArgKind, ArgSpec, DEFAULT_DRAG_STEPS, Level, MAX_DRAG_STEPS, MAX_ID_BYTES,
+    MAX_MILLISECONDS, MAX_OFFSET, MAX_PART, MAX_TEXT_BYTES, VerbSpec,
 };
 use crate::session::valid_label;
 
@@ -62,6 +62,21 @@ pub(crate) fn call_of(
 mod key;
 
 pub use key::Key;
+
+/// Where a [`Command::Drag`] releases the pointer: on another element or at a CSS-pixel offset
+/// from the source centre.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DragDestination {
+    /// Release at the centre of the element or canvas-declared virtual node `id` names.
+    To(String),
+    /// Release at `(dx, dy)` CSS pixels from the source centre.
+    Offset {
+        /// Horizontal offset in CSS pixels.
+        dx: i32,
+        /// Vertical offset in CSS pixels.
+        dy: i32,
+    },
+}
 
 /// A call the schema admits, asked of the held instance: one variant per instance-level verb,
 /// holding its checked arguments.
@@ -135,6 +150,15 @@ pub enum Command {
         /// its first part when it is read in parts — with `full`.
         part: Option<u32>,
     },
+    /// Drag from the element `id` names to `destination` in `steps` interpolated pointer moves.
+    Drag {
+        /// The source element's id.
+        id: String,
+        /// Where the drag ends: another element (`to`) or a CSS-pixel offset (`dx`, `dy`).
+        destination: DragDestination,
+        /// How many interpolated pointer moves to dispatch (`1..=MAX_DRAG_STEPS`).
+        steps: u32,
+    },
 }
 
 impl Command {
@@ -153,6 +177,7 @@ impl Command {
             Command::Actions => &schema::ACTIONS,
             Command::Layout { .. } => &schema::LAYOUT,
             Command::Canvas { .. } => &schema::CANVAS,
+            Command::Drag { .. } => &schema::DRAG,
         }
     }
 }
@@ -194,6 +219,8 @@ enum Admitted<'a> {
     Milliseconds(u32),
     Name(&'a str),
     Part(u32),
+    Pixels(i32),
+    Steps(u32),
 }
 
 /// Checks `call` against the schema: the [`Command`] it asks of the held instance, or why it is
@@ -247,6 +274,24 @@ pub fn validate(call: &Call) -> Result<Command, Refusal> {
                 _ => None,
             },
         }),
+        ("drag", [Some(Admitted::Id(id)), to, dx, dy, steps]) => {
+            let destination = match (to, dx, dy) {
+                (Some(Admitted::Id(to)), None, None) => DragDestination::To((*to).to_owned()),
+                (None, Some(Admitted::Pixels(dx)), Some(Admitted::Pixels(dy))) => {
+                    DragDestination::Offset { dx: *dx, dy: *dy }
+                }
+                _ => return Err(Refusal::new(Cause::Malformed)),
+            };
+            let steps = match steps {
+                Some(Admitted::Steps(steps)) => *steps,
+                _ => DEFAULT_DRAG_STEPS,
+            };
+            Ok(Command::Drag {
+                id: (*id).to_owned(),
+                destination,
+                steps,
+            })
+        }
         // A verb the table lists in a shape no command has is not one this function knows.
         _ => Err(Refusal::new(Cause::UnknownVerb)),
     }
@@ -339,6 +384,16 @@ fn admit<'a>(arg: &'static ArgSpec, value: &'a ArgValue) -> Result<Admitted<'a>,
             .ok()
             .filter(|part| (1..=MAX_PART).contains(part))
             .map(Admitted::Part)
+            .ok_or(out_of_bound),
+        (ArgKind::Pixels, ArgValue::Number(number)) => i32::try_from(*number)
+            .ok()
+            .filter(|px| (-MAX_OFFSET..=MAX_OFFSET).contains(px))
+            .map(Admitted::Pixels)
+            .ok_or(out_of_bound),
+        (ArgKind::Steps, ArgValue::Number(number)) => u32::try_from(*number)
+            .ok()
+            .filter(|steps| (1..=MAX_DRAG_STEPS).contains(steps))
+            .map(Admitted::Steps)
             .ok_or(out_of_bound),
         (ArgKind::Name, ArgValue::Text(name)) => {
             if valid_label(name) {

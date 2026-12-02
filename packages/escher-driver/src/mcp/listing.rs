@@ -5,7 +5,10 @@ use serde_json::Value;
 
 use super::framing::list;
 use crate::json::{self, Object};
-use crate::schema::{self, ArgKind, KEY_NAMES, MAX_MILLISECONDS, MAX_PART, VERBS, VerbSpec};
+use crate::schema::{
+    self, ArgKind, KEY_NAMES, MAX_DRAG_STEPS, MAX_MILLISECONDS, MAX_OFFSET, MAX_PART, VERBS,
+    VerbSpec,
+};
 
 /// The protocol revision answered when a client asks for one this server does not speak.
 const LATEST_VERSION: &str = "2025-11-25";
@@ -86,6 +89,16 @@ pub(super) fn tool(verb: &VerbSpec, apps: &[&str]) -> String {
                 property.text("type", "integer");
                 property.count("minimum", 1);
                 property.count("maximum", u64::from(MAX_PART));
+            }
+            ArgKind::Pixels => {
+                property.text("type", "integer");
+                property.integer("minimum", -i64::from(MAX_OFFSET));
+                property.integer("maximum", i64::from(MAX_OFFSET));
+            }
+            ArgKind::Steps => {
+                property.text("type", "integer");
+                property.count("minimum", 1);
+                property.count("maximum", u64::from(MAX_DRAG_STEPS));
             }
         }
         property.text(

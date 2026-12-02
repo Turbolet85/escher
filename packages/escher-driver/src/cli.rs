@@ -305,7 +305,15 @@ fn read_arguments(
             }
             (Some(flag), _) => {
                 let value = match words.next() {
-                    Some(value) if matches!(flag.kind, ArgKind::Milliseconds | ArgKind::Part) => {
+                    Some(value)
+                        if matches!(
+                            flag.kind,
+                            ArgKind::Milliseconds
+                                | ArgKind::Part
+                                | ArgKind::Pixels
+                                | ArgKind::Steps
+                        ) =>
+                    {
                         value
                             .parse()
                             .map_or_else(|_| ArgValue::Text(value.clone()), ArgValue::Number)

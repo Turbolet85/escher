@@ -28,7 +28,7 @@ use crate::error::SessionError;
 use crate::execute::Outcome;
 use crate::recording::{fnv1a, prepare_dir};
 use crate::refusal::{Cause, Refusal};
-use crate::schema::{FieldKind, VerbSpec};
+use crate::schema::{ArgKind, FieldKind, VerbSpec};
 use crate::session::Session;
 
 /// The most acting calls one exploration may run.
@@ -153,10 +153,11 @@ pub fn explore(
 }
 
 /// Whether exploration drives `verb`: none of its result fields holds an image, a layout
-/// reading or a canvas reading. A verb answering any of them reads the screen and changes
-/// nothing, so a path ending on it reaches no new screen.
+/// reading or a canvas reading, and its arguments name at most one element with no pixel offset.
+/// A verb answering any of those readings changes nothing, and one requiring a second target or
+/// pixel offset cannot be meaningfully driven from a single node id.
 fn explorable(verb: &VerbSpec) -> bool {
-    !verb.fields.iter().any(|field| {
+    let read_only = verb.fields.iter().any(|field| {
         matches!(
             field.kind,
             FieldKind::Png
@@ -167,7 +168,14 @@ fn explorable(verb: &VerbSpec) -> bool {
                 | FieldKind::Commands
                 | FieldKind::CommandCounts
         )
-    })
+    });
+    let ids = verb
+        .args
+        .iter()
+        .filter(|arg| arg.kind == ArgKind::Id)
+        .count();
+    let has_pixels = verb.args.iter().any(|arg| arg.kind == ArgKind::Pixels);
+    !read_only && ids <= 1 && !has_pixels
 }
 
 /// The verbs exploration drives, in the table's order.

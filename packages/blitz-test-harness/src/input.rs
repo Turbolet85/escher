@@ -17,13 +17,36 @@ use smol_str::SmolStr;
 use crate::Harness;
 
 fn coords(x: f32, y: f32) -> PointerCoords {
+    coords_with_scroll(x, y, 0.0, 0.0)
+}
+
+fn coords_with_scroll(x: f32, y: f32, scroll_x: f32, scroll_y: f32) -> PointerCoords {
     PointerCoords {
         page_x: x,
         page_y: y,
-        screen_x: x,
-        screen_y: y,
-        client_x: x,
-        client_y: y,
+        screen_x: x - scroll_x,
+        screen_y: y - scroll_y,
+        client_x: x - scroll_x,
+        client_y: y - scroll_y,
+    }
+}
+
+fn mouse_drag_event(
+    x: f32,
+    y: f32,
+    scroll: (f32, f32),
+    buttons: MouseEventButtons,
+) -> BlitzPointerEvent {
+    BlitzPointerEvent {
+        id: BlitzPointerId::MOUSE,
+        is_primary: true,
+        coords: coords_with_scroll(x, y, scroll.0, scroll.1),
+        button: MouseEventButton::Main,
+        buttons,
+        mods: Modifiers::default(),
+        details: PointerDetails::default(),
+        element: Point::default(),
+        active_pointers: Default::default(),
     }
 }
 
@@ -138,15 +161,35 @@ impl<D: Document> Harness<D> {
     /// pressed, moving in `steps` increments
     pub fn drag(&mut self, from: (f32, f32), to: (f32, f32), steps: u32) {
         let steps = steps.max(1);
-        self.dispatch(UiEvent::PointerDown(mouse_pointer_event(from.0, from.1)));
+        let pressed = MouseEventButtons::from(MouseEventButton::Main);
+        let scroll = self.viewport_scroll_f32();
+        self.dispatch(UiEvent::PointerDown(mouse_drag_event(
+            from.0, from.1, scroll, pressed,
+        )));
+        self.pump();
         for i in 1..=steps {
             let t = i as f32 / steps as f32;
             let x = from.0 + (to.0 - from.0) * t;
             let y = from.1 + (to.1 - from.1) * t;
-            self.dispatch(UiEvent::PointerMove(mouse_pointer_event(x, y)));
+            let scroll = self.viewport_scroll_f32();
+            self.dispatch(UiEvent::PointerMove(mouse_drag_event(
+                x, y, scroll, pressed,
+            )));
+            self.pump();
         }
-        self.dispatch(UiEvent::PointerUp(mouse_pointer_event(to.0, to.1)));
+        let scroll = self.viewport_scroll_f32();
+        self.dispatch(UiEvent::PointerUp(mouse_drag_event(
+            to.0,
+            to.1,
+            scroll,
+            MouseEventButtons::None,
+        )));
         self.pump();
+    }
+
+    fn viewport_scroll_f32(&self) -> (f32, f32) {
+        let scroll = self.base().viewport_scroll();
+        (scroll.x as f32, scroll.y as f32)
     }
 
     /// Tap (touch down + up) the center of the first element matching `selector`

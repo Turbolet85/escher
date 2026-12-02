@@ -502,8 +502,8 @@ pub const CIRCLE_SPILLS: [(u64, (f64, f64, f64, f64)); 7] = [
 ];
 
 /// The causes `actions` lists for a Circle Drawer circle's node, per target verb in the table's
-/// order: `click`, `type`, `scroll`, `screenshot`, `layout`, `canvas`.
-pub const CIRCLE_NODE_CAUSES: [Option<escher_driver::Cause>; 6] = {
+/// order: `click`, `type`, `scroll`, `screenshot`, `layout`, `canvas`, `drag`.
+pub const CIRCLE_NODE_CAUSES: [Option<escher_driver::Cause>; 7] = {
     const N: Option<escher_driver::Cause> = Some(escher_driver::Cause::NotFound);
-    [None, N, N, N, None, N]
+    [None, N, N, N, None, N, None]
 };

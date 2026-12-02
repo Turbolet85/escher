@@ -28,9 +28,9 @@
 //! process: [`VERBS`] lists each verb with its level, its argument shapes and its result
 //! shape, [`validate`] turns a [`Call`] into a typed [`Command`] or a [`Refusal`] before
 //! anything runs, and every refusal names one of eight [`Cause`]s ([`CAUSES`]) with a fixed
-//! remedy. Sixteen verbs stand in
-//! three levels. Twelve are asked of the held instance: `snapshot`, `click`, `type`, `press`,
-//! `advance`, `scroll`, `screenshot`, `lint`, `graph`, `actions`, `layout` and `canvas`. Three are asked of the session itself — `start`, `status` and
+//! remedy. Seventeen verbs stand in
+//! three levels. Thirteen are asked of the held instance: `snapshot`, `click`, `type`, `press`,
+//! `advance`, `scroll`, `screenshot`, `lint`, `graph`, `actions`, `layout`, `canvas` and `drag`. Three are asked of the session itself — `start`, `status` and
 //! `stop` — and one of the tool itself, `help`; these four are checked by [`validate_session`],
 //! and a session runs none of them.
 //!
@@ -184,6 +184,7 @@ mod client;
 mod command;
 mod coverage;
 mod describe;
+mod drag;
 mod error;
 mod execute;
 mod explore;
@@ -213,7 +214,9 @@ pub use caused::{
 };
 pub use cli::command_line;
 pub use client::{Answer, Hello, Started, attach, call, start, stop};
-pub use command::{ArgValue, Call, Command, Key, SessionCommand, validate, validate_session};
+pub use command::{
+    ArgValue, Call, Command, DragDestination, Key, SessionCommand, validate, validate_session,
+};
 pub use coverage::{Coverage, HandlerRef, handler_coverage};
 pub use describe::describe;
 pub use error::SessionError;
@@ -228,8 +231,8 @@ pub use recording::{CHECK_FORMAT, Check, MASKED_STAND_IN, Step, answer_digest};
 pub use refusal::{CAUSES, Cause, Fault, Refusal};
 pub use replay::{Change, Replay};
 pub use schema::{
-    ArgKind, ArgSpec, BUSY_CLASSES, EXIT_STATUSES, ExitStatus, FieldKind, FieldSpec, KEY_NAMES,
-    Level, MAX_ID_BYTES, MAX_MILLISECONDS, MAX_PART, MAX_TEXT_BYTES, NODE_FIELDS, NodeFieldSpec,
-    VERBS, VerbSpec, verb,
+    ArgKind, ArgSpec, BUSY_CLASSES, DEFAULT_DRAG_STEPS, EXIT_STATUSES, ExitStatus, FieldKind,
+    FieldSpec, KEY_NAMES, Level, MAX_DRAG_STEPS, MAX_ID_BYTES, MAX_MILLISECONDS, MAX_OFFSET,
+    MAX_PART, MAX_TEXT_BYTES, NODE_FIELDS, NodeFieldSpec, VERBS, VerbSpec, verb,
 };
 pub use session::{LOAD_WAIT, Session};

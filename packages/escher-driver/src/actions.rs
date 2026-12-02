@@ -139,7 +139,8 @@ pub(crate) fn call_naming(verb: &VerbSpec, id: &str) -> Call {
                 ArgKind::Text => ArgValue::Text(String::new()),
                 ArgKind::Key => ArgValue::Text(KEY_NAMES[0].to_string()),
                 ArgKind::Flag => ArgValue::Flag(false),
-                ArgKind::Milliseconds | ArgKind::Part => ArgValue::Number(1),
+                ArgKind::Milliseconds | ArgKind::Part | ArgKind::Steps => ArgValue::Number(1),
+                ArgKind::Pixels => ArgValue::Number(0),
                 ArgKind::Name => ArgValue::Text("a".to_string()),
             };
             (arg.name.to_string(), value)
@@ -160,7 +161,15 @@ mod tests {
         let verbs: Vec<&str> = target_verbs().map(|spec| spec.name).collect();
         assert_eq!(
             verbs,
-            ["click", "type", "scroll", "screenshot", "layout", "canvas"]
+            [
+                "click",
+                "type",
+                "scroll",
+                "screenshot",
+                "layout",
+                "canvas",
+                "drag"
+            ]
         );
         for spec in target_verbs() {
             assert!(validate(&call_naming(spec, "go")).is_ok(), "{}", spec.name);
