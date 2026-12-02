@@ -612,6 +612,39 @@ impl Node {
         false
     }
 
+    /// Whether this node is a form control disabled by an ancestor `<fieldset disabled>`
+    /// (outside that fieldset's first `<legend>` child),
+    /// <https://html.spec.whatwg.org/multipage/form-elements.html#concept-fe-disabled>.
+    pub(crate) fn is_in_disabled_fieldset(&self) -> bool {
+        if !self
+            .element_data()
+            .is_some_and(ElementData::can_be_disabled)
+        {
+            return false;
+        }
+        let mut child_id = self.id;
+        let mut current = self.parent;
+        while let Some(id) = current {
+            let node = self.with(id);
+            if let Some(el) = node.element_data()
+                && el.name.local == local_name!("fieldset")
+                && el.has_attr(local_name!("disabled"))
+            {
+                let first_legend = node.children.iter().copied().find(|&c| {
+                    self.with(c)
+                        .data
+                        .is_element_with_tag_name(&local_name!("legend"))
+                });
+                if first_legend != Some(child_id) {
+                    return true;
+                }
+            }
+            child_id = id;
+            current = node.parent;
+        }
+        false
+    }
+
     /// Whether this node or an element ancestor generates no box: it has no computed style, or
     /// it computes `display: none` (the `hidden` attribute is one),
     /// <https://drafts.csswg.org/css-display/#valdef-display-none>.
@@ -1947,8 +1980,8 @@ impl Node {
                 .is_some_and(|styles| styles.get_box().position == Position::Static)
     }
 
-    /// The nearest layout ancestor that is an offset parent, as in
-    /// CSSOM View's `offsetParent`.
+    /// The nearest layout ancestor that is an offset parent, as in CSSOM View's
+    /// `offsetParent`.
     pub fn offset_parent(&self) -> Option<&Node> {
         let mut node = self;
         loop {
@@ -2271,7 +2304,7 @@ impl Node {
         let y = absolute_position.y + (self.final_layout().size.height / 2.0);
 
         BlitzPointerEvent {
-            id: BlitzPointerId::Mouse,
+            id: BlitzPointerId::MOUSE,
             is_primary: true,
             coords: PointerCoords {
                 page_x: x,

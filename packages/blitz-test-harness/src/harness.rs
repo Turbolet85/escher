@@ -228,11 +228,12 @@ impl<D: Document> Harness<D> {
         self.clock.now().as_secs_f64()
     }
 
-    /// Poll pending async work (e.g. the Dioxus VirtualDom) and resolve style/layout
+    /// Poll pending async work (e.g. the Dioxus VirtualDom) and resolve style/layout,
+    /// dispatching any events queued by layout (e.g. resize observer events).
     pub fn pump(&mut self) {
         self.doc.poll(None);
         let time = self.time();
-        self.doc.inner_mut().resolve(time);
+        self.doc.resolve_and_settle(time, None);
     }
 
     /// Advance the harness's clock by `dt_seconds` and [`pump`](Self::pump). A negative or

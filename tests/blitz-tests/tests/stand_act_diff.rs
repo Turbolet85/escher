@@ -189,7 +189,13 @@ fn create_returns_the_new_row_added_and_delete_returns_it_removed() {
             [
                 &[],
                 &[],
-                &["crud-person-3", "crud-create", "crud-update", "crud-delete"],
+                &[
+                    "crud-list",
+                    "crud-person-3",
+                    "crud-create",
+                    "crud-update",
+                    "crud-delete",
+                ],
             ],
         );
         assert!(
@@ -203,7 +209,11 @@ fn create_returns_the_new_row_added_and_delete_returns_it_removed() {
 
         crud.step(
             &click("crud-delete"),
-            [&[], &["crud-person-3"], &["crud-update", "crud-delete"]],
+            [
+                &[],
+                &["crud-person-3"],
+                &["crud-list", "crud-update", "crud-delete"],
+            ],
         );
         assert!(crud.diffs.len() == 5, "{mode}: five steps");
         runs.push(crud.diffs);

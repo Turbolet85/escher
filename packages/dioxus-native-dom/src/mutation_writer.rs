@@ -347,13 +347,23 @@ impl WriteMutations for MutationWriter<'_> {
         // node.add_event_listener(name);
 
         if let Ok(kind) = DomEventKind::from_str(name) {
+            if kind == DomEventKind::Resize {
+                self.docm
+                    .doc
+                    .observe_resize(self.state.element_to_node_id(id));
+            }
             let idx = kind.discriminant() as usize;
             self.state.event_handler_counts[idx] += 1;
         }
     }
 
-    fn remove_event_listener(&mut self, name: &'static str, _id: ElementId) {
+    fn remove_event_listener(&mut self, name: &'static str, id: ElementId) {
         if let Ok(kind) = DomEventKind::from_str(name) {
+            if kind == DomEventKind::Resize
+                && let Some(node_id) = self.state.try_element_to_node_id(id)
+            {
+                self.docm.doc.unobserve_resize(node_id);
+            }
             let idx = kind.discriminant() as usize;
             self.state.event_handler_counts[idx] -= 1;
         }

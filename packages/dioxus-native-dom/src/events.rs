@@ -3,20 +3,21 @@ use blitz_dom::{
     ScrollLogicalPosition as BlitzScrollLogicalPosition,
 };
 use blitz_traits::events::{
-    BlitzDragEvent, BlitzKeyEvent, BlitzPointerEvent, BlitzPointerId, BlitzScrollEvent,
-    BlitzWheelDelta, BlitzWheelEvent, BlitzWheelPhase, BlitzWheelSource, MouseEventButton,
+    BlitzDragEvent, BlitzKeyEvent, BlitzPointerEvent, BlitzPointerId, BlitzResizeEvent,
+    BlitzScrollEvent, BlitzWheelDelta, BlitzWheelEvent, BlitzWheelPhase, BlitzWheelSource,
+    MouseEventButton, PointerKind,
 };
 use blitz_traits::net::Bytes;
 use dioxus_core::CapturedError;
 use dioxus_html::{
     AnimationData, CancelData, ClipboardData, CompositionData, DataTransfer, DragData, FileData,
     FocusData, FormData, FormValue, HasDataTransferData, HasDragData, HasFileData, HasFocusData,
-    HasFormData, HasKeyboardData, HasMouseData, HasPointerData, HasScrollData, HasTouchData,
-    HasTouchPointData, HasWheelData, HtmlEventConverter, ImageData, KeyboardData, MediaData,
-    MountedData, MountedError, MountedResult, MouseData, NativeDataTransfer, NativeFileData,
-    PlatformEventData, PointerData, RenderedElementBacking, ResizeData, ScrollBehavior, ScrollData,
-    ScrollLogicalPosition, ScrollToOptions, SelectionData, ToggleData, TouchData, TouchPoint,
-    TransitionData, VisibleData, WheelData,
+    HasFormData, HasKeyboardData, HasMouseData, HasPointerData, HasResizeData, HasScrollData,
+    HasTouchData, HasTouchPointData, HasWheelData, HtmlEventConverter, ImageData, KeyboardData,
+    MediaData, MountedData, MountedError, MountedResult, MouseData, NativeDataTransfer,
+    NativeFileData, PlatformEventData, PointerData, RenderedElementBacking, ResizeData,
+    ResizeResult, ScrollBehavior, ScrollData, ScrollLogicalPosition, ScrollToOptions,
+    SelectionData, ToggleData, TouchData, TouchPoint, TransitionData, VisibleData, WheelData,
     geometry::{
         ClientPoint, ElementPoint, PagePoint, PixelsRect, PixelsSize, PixelsVector2D, ScreenPoint,
         WheelDelta,
@@ -133,8 +134,8 @@ impl HtmlEventConverter for NativeConverter {
         event.downcast::<NativeWheelData>().unwrap().clone().into()
     }
 
-    fn convert_resize_data(&self, _event: &PlatformEventData) -> ResizeData {
-        unimplemented!("todo: convert_resize_data in dioxus-native. requires support in blitz")
+    fn convert_resize_data(&self, event: &PlatformEventData) -> ResizeData {
+        (*event.downcast::<NativeResizeData>().unwrap()).into()
     }
 
     fn convert_visible_data(&self, _event: &PlatformEventData) -> VisibleData {
@@ -179,6 +180,24 @@ impl NodeHandle {
             doc.get_node_mut(self.node_id)
                 .expect("Node does not exist in the Document")
         })
+    }
+
+    /// Send the given pointer's events to this node instead of the node under the pointer,
+    /// until the pointer is released or cancelled. Returns `false` if the node is not in
+    /// the document.
+    pub fn set_pointer_capture(&self, pointer_id: BlitzPointerId) -> bool {
+        self.doc_mut().set_pointer_capture(self.node_id, pointer_id)
+    }
+
+    /// Stop capturing the given pointer, returning whether this node had captured it
+    pub fn release_pointer_capture(&self, pointer_id: BlitzPointerId) -> bool {
+        self.doc_mut()
+            .release_pointer_capture(pointer_id, Some(self.node_id))
+    }
+
+    /// Whether this node has captured the given pointer
+    pub fn has_pointer_capture(&self, pointer_id: BlitzPointerId) -> bool {
+        self.doc().has_pointer_capture(self.node_id, pointer_id)
     }
 
     fn node_not_exist_err<T>(&self) -> Pin<Box<dyn Future<Output = MountedResult<T>>>> {
@@ -440,18 +459,14 @@ impl HasPointerData for NativePointerData {
     }
 
     fn pointer_id(&self) -> i32 {
-        match self.0.id {
-            BlitzPointerId::Mouse => 0,
-            BlitzPointerId::Pen => 0,
-            BlitzPointerId::Finger(id) => id as i32,
-        }
+        self.0.id.as_i32()
     }
 
     fn pointer_type(&self) -> String {
-        match self.0.id {
-            BlitzPointerId::Mouse => String::from("mouse"),
-            BlitzPointerId::Pen => String::from("pen"),
-            BlitzPointerId::Finger(_) => String::from("touch"),
+        match self.0.id.kind() {
+            PointerKind::Mouse => String::from("mouse"),
+            PointerKind::Pen => String::from("pen"),
+            PointerKind::Finger => String::from("touch"),
         }
     }
 
@@ -488,6 +503,12 @@ impl HasPointerData for NativePointerData {
 /// [`BlitzPointerEvent::active_pointers`] list and reported via `touches`.
 #[derive(Clone)]
 pub struct NativeTouchData(pub(crate) BlitzPointerEvent);
+
+impl NativeTouchData {
+    pub fn new(event: BlitzPointerEvent) -> Self {
+        Self(event)
+    }
+}
 
 impl ModifiersInteraction for NativeTouchData {
     fn modifiers(&self) -> Modifiers {
@@ -541,9 +562,9 @@ impl InteractionLocation for NativeTouchPointData {
 
 impl HasTouchPointData for NativeTouchPointData {
     fn identifier(&self) -> i32 {
-        match self.0.id {
-            BlitzPointerId::Finger(id) => id as i32,
-            BlitzPointerId::Mouse | BlitzPointerId::Pen => 0,
+        match self.0.id.kind() {
+            PointerKind::Finger => self.0.id.as_i32(),
+            PointerKind::Mouse | PointerKind::Pen => 0,
         }
     }
 
@@ -576,6 +597,12 @@ impl HasFocusData for NativeFocusData {
 
 #[derive(Clone)]
 pub struct NativeScrollData(pub(crate) BlitzScrollEvent);
+
+impl NativeScrollData {
+    pub fn new(event: BlitzScrollEvent) -> Self {
+        Self(event)
+    }
+}
 impl HasScrollData for NativeScrollData {
     fn as_any(&self) -> &dyn Any {
         self as &dyn Any
@@ -606,6 +633,29 @@ impl HasScrollData for NativeScrollData {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct NativeResizeData(pub(crate) BlitzResizeEvent);
+
+impl HasResizeData for NativeResizeData {
+    fn as_any(&self) -> &dyn Any {
+        self as &dyn Any
+    }
+
+    fn get_border_box_size(&self) -> ResizeResult<PixelsSize> {
+        Ok(PixelsSize::new(
+            self.0.border_box_width as f64,
+            self.0.border_box_height as f64,
+        ))
+    }
+
+    fn get_content_box_size(&self) -> ResizeResult<PixelsSize> {
+        Ok(PixelsSize::new(
+            self.0.content_box_width as f64,
+            self.0.content_box_height as f64,
+        ))
+    }
+}
+
 /// A wheel event's data, with what Dioxus's [`WheelData`] has no field for. Reach it
 /// from an `onwheel` handler with `let data = event.data();` then
 /// `data.downcast::<NativeWheelData>()`.
@@ -613,6 +663,10 @@ impl HasScrollData for NativeScrollData {
 pub struct NativeWheelData(pub(crate) BlitzWheelEvent);
 
 impl NativeWheelData {
+    pub fn new(event: BlitzWheelEvent) -> Self {
+        Self(event)
+    }
+
     /// Where the event falls in its gesture, as when the fingers land on or lift from
     /// a trackpad. [`BlitzWheelPhase::Moved`] on a device that reports no gestures.
     pub fn phase(&self) -> BlitzWheelPhase {
@@ -888,7 +942,7 @@ mod tests {
 
     fn finger_event(id: u64, x: f32, y: f32) -> BlitzPointerEvent {
         BlitzPointerEvent {
-            id: BlitzPointerId::Finger(id),
+            id: BlitzPointerId::finger(id),
             is_primary: id == 0,
             coords: PointerCoords {
                 page_x: x,
@@ -904,6 +958,21 @@ mod tests {
             details: PointerDetails::default(),
             element: Point::default(),
             active_pointers: Default::default(),
+        }
+    }
+
+    #[test]
+    fn pointer_data_uses_blitz_ids_and_kinds() {
+        let mut event = finger_event(7, 1.0, 2.0);
+        for (id, kind) in [
+            (BlitzPointerId::mouse(), "mouse"),
+            (BlitzPointerId::pen(), "pen"),
+            (event.id, "touch"),
+        ] {
+            event.id = id;
+            let data = NativePointerData(event.clone());
+            assert_eq!(data.pointer_id(), id.as_i32());
+            assert_eq!(data.pointer_type(), kind);
         }
     }
 
@@ -939,6 +1008,8 @@ mod tests {
         // ... while `changed_touches` reports only the triggering touch.
         assert_eq!(data.touches_changed().len(), 1);
         let changed = data.touches_changed();
+        let changed_touch = changed[0].downcast::<NativeTouchPointData>().unwrap();
+        assert_eq!(changed_touch.identifier(), f1.id.as_i32());
         let changed_coords = changed[0].client_coordinates();
         assert_eq!((changed_coords.x, changed_coords.y), (30.0, 40.0));
     }

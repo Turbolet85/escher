@@ -1196,8 +1196,8 @@ fn a_focused_cells_editor_unmounted_by_enter_drops_focus_and_never_reads_the_lim
         let mut harness = stand::boot_cells(stand::options(incremental));
         harness.click("#cell-A0");
         assert!(
-            harness.query("#cell-input").is_some() && holder(&harness).is_empty(),
-            "{mode}: a click opens the editor unfocused"
+            harness.query("#cell-input").is_some() && holder(&harness) == ["cells-grid"],
+            "{mode}: a click opens the editor unfocused while focusing the grid"
         );
         harness.click("#cell-input");
         let input = harness.node("#cell-input");

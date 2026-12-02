@@ -6,8 +6,8 @@ use web_time::Duration;
 
 use blitz_traits::{
     events::{
-        BlitzInputEvent, BlitzPointerEvent, BlitzPointerId, DomEventData, MouseEventButton,
-        MouseEventButtons,
+        BlitzInputEvent, BlitzPointerEvent, DomEventData, MouseEventButton, MouseEventButtons,
+        PointerKind,
     },
     navigation::NavigationOptions,
 };
@@ -214,19 +214,21 @@ pub(crate) fn handle_pointermove(
     let y = event.page_y();
     let buttons = event.buttons;
 
-    let mut changed = doc.set_hover_to(x, y);
+    let mut changed = doc.set_pointer_hover_to(event.id, x, y);
     changed |= hover_list_row(doc, x, y);
 
-    // Check if we've moved enough to be considered a selection drag (2px threshold)
+    // Check if we've moved enough to be considered a selection drag (2px threshold).
+    // A captured pointer is being dragged by the application, so it doesn't select text.
     if buttons != MouseEventButtons::None
         && doc.drag_mode == DragMode::None
+        && doc.pointer_capture_target(event.id).is_none()
         && !pressed_in_list(doc)
     {
         let dx = x - doc.mousedown_position.x;
         let dy = y - doc.mousedown_position.y;
         if dx.abs() > 2.0 || dy.abs() > 2.0 {
-            match event.id {
-                BlitzPointerId::Mouse | BlitzPointerId::Pen => {
+            match event.id.kind() {
+                PointerKind::Mouse | PointerKind::Pen => {
                     if let Some(mousedown_node_id) = doc.mousedown_node_id {
                         let node = &doc.nodes[mousedown_node_id];
                         if let Some(style) = node.primary_styles() {
@@ -249,7 +251,7 @@ pub(crate) fn handle_pointermove(
                         }
                     }
                 }
-                BlitzPointerId::Finger(_) => {
+                PointerKind::Finger => {
                     let (allow_x, allow_y) = touch_action_pan_axes(doc, target);
                     // If `touch-action` forbids panning on both axes (e.g. `touch-action: none`)
                     // there is nothing to scroll, so don't enter the panning drag mode.
@@ -406,12 +408,15 @@ pub(crate) fn record_pointerdown(doc: &mut BaseDocument, x: f32, y: f32) {
 /// The default action of a `pointerdown`, which [`record_pointerdown`] has recorded.
 pub(crate) fn handle_pointerdown(
     doc: &mut BaseDocument,
-    _target: NodeId,
-    x: f32,
-    y: f32,
-    button: MouseEventButton,
-    mods: Modifiers,
+    target: NodeId,
+    event: &BlitzPointerEvent,
 ) {
+    let (x, y) = (event.page_x(), event.page_y());
+    let (button, mods) = (event.button, event.mods);
+
+    // A finger only moves focus once it is lifted without panning (see `handle_pointerup`)
+    let moves_focus = button == MouseEventButton::Main && !event.is_finger();
+
     // A press on the list selects no text under it; one outside closes the list.
     if doc.select_list_hit(x, y).is_some() {
         return;
@@ -421,6 +426,9 @@ pub(crate) fn handle_pointerdown(
     let Some(hit) = doc.hit(x, y) else {
         // Clear text selection when clicking outside any element
         doc.clear_text_selection();
+        if moves_focus {
+            doc.clear_focus();
+        }
         return;
     };
 
@@ -469,7 +477,7 @@ pub(crate) fn handle_pointerdown(
     let click_target = {
         let node = &doc.nodes[actual_target];
         match node.data.downcast_element() {
-            Some(el) if el.is_disabled() => ClickTarget::Disabled,
+            Some(el) if el.is_disabled() || node.is_in_disabled_fieldset() => ClickTarget::Disabled,
             Some(el) if el.range_input_data().is_some() => ClickTarget::RangeInput {
                 fraction: range_track_fraction(node.final_layout(), hit.x),
             },
@@ -529,6 +537,10 @@ pub(crate) fn handle_pointerdown(
                 doc.shell_provider.request_redraw();
             } else {
                 doc.clear_text_selection();
+            }
+
+            if moves_focus {
+                doc.focus_nearest_focussable_ancestor(target);
             }
         }
         ClickTarget::TextInput {
@@ -788,6 +800,9 @@ pub(crate) fn handle_pointerup(
 
     // Dispatch a click event
     if do_click && event.button == MouseEventButton::Main {
+        if event.is_finger() {
+            doc.focus_nearest_focussable_ancestor(target);
+        }
         doc.queue_ua_event(target, DomEventData::Click(event.clone()));
     }
 
@@ -800,12 +815,7 @@ pub(crate) fn handle_pointerup(
 pub(crate) fn handle_click(doc: &mut BaseDocument, target: NodeId, event: &BlitzPointerEvent) {
     let double_click_event = event.clone();
 
-    let matched = click_walk(doc, target, event);
-
-    // If nothing is matched then clear focus
-    if !matched {
-        doc.clear_focus();
-    }
+    click_walk(doc, target, event);
 
     // Dispatch double-click event if this is the second click in quick succession
     // (click_count was already computed in handle_mousedown)
@@ -851,41 +861,41 @@ pub(crate) fn widget_tab_pass_through(doc: &mut BaseDocument, target: NodeId, da
     }
 }
 
-/// The walk of a click from `target` up through its parents, until an element takes it; reads
-/// whether one did. A disabled form control and a text input take it and do nothing more.
-fn click_walk(doc: &mut BaseDocument, target: NodeId, event: &BlitzPointerEvent) -> bool {
+/// The walk of a click from `target` up through its parents, until an element takes it.
+/// An inert node, a disabled form control, and a text input take it and do nothing more.
+fn click_walk(doc: &mut BaseDocument, target: NodeId, event: &BlitzPointerEvent) {
     let mut maybe_node_id = Some(target);
     while let Some(node_id) = maybe_node_id {
+        if doc.nodes[node_id].is_inert() {
+            return;
+        }
         let Some(el) = doc.nodes[node_id].data.downcast_element() else {
             maybe_node_id = doc.nodes[node_id].parent;
             continue;
         };
 
-        if el.is_disabled() {
-            return true;
+        if el.is_disabled() || doc.nodes[node_id].is_in_disabled_fieldset() {
+            return;
         }
 
         if let SpecialElementData::TextInput(_) = el.special_data {
-            return true;
+            return;
         }
 
         // A click focuses a range input; its value was set by the pointerdown, so a label's
         // synthetic click leaves it alone.
         if el.range_input_data().is_some() {
             doc.set_focus_to(node_id);
-            return true;
+            return;
         }
 
         if click_element(doc, node_id, event) {
-            return true;
+            return;
         }
 
         // No match. Recurse up to parent.
         maybe_node_id = doc.nodes[node_id].parent;
     }
-
-    // Didn't match anything
-    false
 }
 
 /// The default action of a click on the element `node_id`, by its name; reads whether the
@@ -1071,8 +1081,16 @@ fn click_label(doc: &mut BaseDocument, node_id: NodeId, event: &BlitzPointerEven
 
     // Apply default click event action for target node
     let target_node = doc.get_node_mut(target_node_id).unwrap();
+    let disabled = target_node.is_inert()
+        || target_node
+            .element_data()
+            .is_some_and(ElementData::is_disabled)
+        || target_node.is_in_disabled_fieldset();
     let syn_event = target_node.synthetic_click_event_data(event.mods);
     handle_click(doc, target_node_id, &syn_event);
+    if !disabled {
+        doc.set_focus_to(target_node_id);
+    }
     true
 }
 

@@ -136,7 +136,7 @@ fn move_the_pointer(doc: &mut HtmlDocument, point: (f64, f64)) {
     let (x, y) = (point.0 as f32, point.1 as f32);
     let mut driver = EventDriver::new(doc, NoopEventHandler);
     driver.handle_ui_event(UiEvent::PointerMove(BlitzPointerEvent {
-        id: BlitzPointerId::Mouse,
+        id: BlitzPointerId::MOUSE,
         is_primary: true,
         coords: PointerCoords {
             page_x: x,
