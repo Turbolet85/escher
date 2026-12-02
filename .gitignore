@@ -12,9 +12,7 @@
 /sites
 .blitz-cache
 
-# Claude Code / Andromeda (setup-project)
-.claude/backup/
-.claude/settings.local.json
+# Andromeda (setup-project)
 .andromeda/cache/
 __pycache__/
 .andromeda/runs/*/prompts/
@@ -46,3 +44,15 @@ escher-0.5.0-incubator/
 !.andromeda/db/moved
 !.andromeda/db/log/
 !.andromeda/db/sealed/
+
+# Andromeda v4 managed ignores
+.andromeda/approvals/
+.andromeda/db/records.duckdb
+.andromeda/db/records.duckdb.wal
+.andromeda/db/*.tmp
+.andromeda/runs/
+.andromeda/overseer/project-brief.md
+.andromeda/overseer/state.json
+scripts/__pycache__/
+.andromeda/overseer/journal.md
+.andromeda/overseer/inbox/
