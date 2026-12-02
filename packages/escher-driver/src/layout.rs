@@ -92,17 +92,20 @@ impl Session {
         let ids: HashMap<NodeId, String> = self.harness.doc.element_ids().into_iter().collect();
         let reason = self.harness.base().layout_reason(node);
         let stable_id = |node| ids.get(&node).cloned();
-        if let Some((canvas, _)) = id.split_once(VIRTUAL_KEY_SEPARATOR) {
+        if let Some((owner, _)) = id.split_once(VIRTUAL_KEY_SEPARATOR) {
             let bounds = screen
                 .get(id)
                 .map_or(ZERO, |listed| bounds_of(listed.bounds));
-            let canvas_bounds = screen
-                .get(canvas)
+            let owner_bounds = screen
+                .get(owner)
                 .map(|listed| bounds_of(listed.bounds))
                 .or_else(|| reason.as_ref().map(|reason| bounds_of(reason.bounds)))
                 .unwrap_or(ZERO);
-            let canvas_reading = reason.map(|reason| explain(canvas, reason, &stable_id));
-            return Ok(declared(id, canvas, bounds, canvas_bounds, canvas_reading));
+            if self.harness.base().open_select() == Some(node) {
+                return Ok(select_list_thumb(id, owner, bounds, owner_bounds));
+            }
+            let canvas_reading = reason.map(|reason| explain(owner, reason, &stable_id));
+            return Ok(declared(id, owner, bounds, owner_bounds, canvas_reading));
         }
         Ok(match reason {
             Some(reason) => explain(id, reason, &stable_id),
@@ -179,6 +182,29 @@ fn declared(
         };
         reading.shifts = canvas_reading.shifts;
     }
+    reading
+}
+
+/// The reading of an overflowing open select list's scroll thumb virtual node `id`, matching open
+/// list rows: [`Placer::Engine(PlacedBy::SelectList)`], in its select, at the snapped offset from
+/// the select's box, with no shifts and both causes [`SizeCause::Layout`].
+fn select_list_thumb(
+    id: &str,
+    owner: &str,
+    bounds: Bounds,
+    select_bounds: Bounds,
+) -> LayoutExplanation {
+    let snap = |value: f64| (value * 64.0).round() / 64.0;
+    let mut reading = unexplained(id, bounds);
+    reading.placed = Placement {
+        placer: Placer::Engine(PlacedBy::SelectList),
+        container: Some(owner.to_string()),
+        at: (
+            snap(bounds.x - select_bounds.x),
+            snap(bounds.y - select_bounds.y),
+        ),
+        relative: None,
+    };
     reading
 }
 

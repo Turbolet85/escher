@@ -53,6 +53,13 @@ pub(crate) struct ScrollbarDragState {
     pub(crate) last_pos: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SelectListThumbDragState {
+    pub(crate) select: NodeId,
+    pub(crate) start_client_y: f64,
+    pub(crate) start_scroll_y: f64,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum DragMode {
     /// We are not currently dragging
@@ -63,6 +70,8 @@ pub(crate) enum DragMode {
     Panning(PanState),
     /// We are currently dragging a scrollbar thumb
     ScrollbarDrag(ScrollbarDragState),
+    /// We are currently dragging an open select list's scroll thumb
+    SelectListThumbDrag(SelectListThumbDragState),
 }
 
 impl DragMode {
@@ -210,6 +219,21 @@ pub(crate) fn handle_pointermove(
     target: NodeId,
     event: &BlitzPointerEvent,
 ) -> bool {
+    if let DragMode::SelectListThumbDrag(state) = doc.drag_mode {
+        if event.buttons == MouseEventButtons::None
+            || !doc.drag_select_list_thumb(
+                state.select,
+                state.start_client_y,
+                state.start_scroll_y,
+                event.page_y(),
+            )
+        {
+            doc.drag_mode = DragMode::None;
+            return true;
+        }
+        return false;
+    }
+
     let x = event.page_x();
     let y = event.page_y();
     let buttons = event.buttons;
@@ -417,7 +441,19 @@ pub(crate) fn handle_pointerdown(
     // A finger only moves focus once it is lifted without panning (see `handle_pointerup`)
     let moves_focus = button == MouseEventButton::Main && !event.is_finger();
 
-    // A press on the list selects no text under it; one outside closes the list.
+    // A press on the list's scroll thumb starts a thumb drag; any other press on the list
+    // selects no text under it, and one outside closes the list.
+    if button == MouseEventButton::Main
+        && let Some((select, start_client_y, start_scroll_y)) = doc.select_list_thumb_hit(x, y)
+    {
+        doc.drag_mode = DragMode::SelectListThumbDrag(SelectListThumbDragState {
+            select,
+            start_client_y,
+            start_scroll_y,
+        });
+        doc.shell_provider.request_redraw();
+        return;
+    }
     if doc.select_list_hit(x, y).is_some() {
         return;
     }
@@ -784,6 +820,9 @@ pub(crate) fn handle_pointerup(
     // restart its fade-out delay now that the drag no longer holds it shown
     if let DragMode::ScrollbarDrag(state) = &drag_mode {
         doc.show_scrollbars(state.scrollbar.node_id);
+        doc.shell_provider.request_redraw();
+    }
+    if matches!(drag_mode, DragMode::SelectListThumbDrag(_)) {
         doc.shell_provider.request_redraw();
     }
 

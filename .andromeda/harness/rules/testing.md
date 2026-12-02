@@ -32,3 +32,4 @@ Path-scoped rules for test files. Source: `.andromeda/test-plan.md` §2 §4 §5 
 - **Coverage floors:** `bash .github/scripts/ci-leg.sh coverage` (`cargo-llvm-cov`) enforces per-crate line floors (`escher-driver` 97%, `dioxus-native-dom` 83%, `blitz-test-harness`, etc.; perf budget §10 not yet set).
 
 ## Session Additions
+- Stand integration files named stand_*.rs are auto-discovered by test, stand-repeat, and agent-run.sh run stand; keep new stand tests out of ci-leg.sh's a11y leg unless testing WCAG/ARIA contracts (which requires lockstep STAND_REPEAT_NAMED and a11y count updates).

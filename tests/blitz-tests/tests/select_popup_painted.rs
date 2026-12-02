@@ -4,7 +4,7 @@
 //! each ratio through the one contrast reader, no second formula; its border; a list under an
 //! `opacity` ancestor and past an `overflow: hidden` box painted whole; a closed select's frame
 //! byte-equal before opening and after a close with no choice; a group's header darker than a row
-//! by weight; a scroll thumb that paints and takes no hit; the highlight's pair the default sheet's
+//! by weight; a scroll thumb that paints on open and scrolls the list when dragged; the highlight's pair the default sheet's
 //! `multiple` chosen-row pair, read by `Harness::highlight_contrast` on the highlighted row alone;
 //! and a larger authored font's glyphs painted wholly inside their row. A failure message carries
 //! the layout mode and a row index.
@@ -312,42 +312,89 @@ fn long_page() -> Element {
 }
 
 #[test]
-fn a_scrolled_list_paints_its_thumb_which_takes_no_hit() {
+fn an_overflowing_open_list_paints_its_thumb_and_drags_it() {
     for incremental in [false, true] {
         let at = format!("incremental {incremental}");
         let mut harness = fixtures::boot(long_page, incremental);
         open_by_key(&mut harness, "#fx-long");
+        let select = harness.node("#fx-long");
+        assert_eq!(
+            harness.base().select_value(select).as_deref(),
+            Some("0"),
+            "{at}: first option starts chosen"
+        );
         let view = harness.base().select_list_view();
         let view = view.unwrap_or_else(|| panic!("{at}: paint reads the list"));
+        let first_row_before = view.rows.first().map(|row| row.node);
         let thumb = view
             .thumb
             .unwrap_or_else(|| panic!("{at}: forty rows read a thumb"));
-        let (x, y) = (
-            view.scrollport.x + view.scrollport.width / 2.0,
-            view.scrollport.y + view.scrollport.height / 2.0,
-        );
+
+        // The thumb is painted visibly immediately on open (no prior wheel scroll required).
+        let open_raster = frame(&mut harness, &at);
         let at_thumb = (thumb.x + thumb.width / 2.0, thumb.y + thumb.height / 2.0);
-        let before = pixel(&frame(&mut harness, &at), at_thumb.0, at_thumb.1);
-        harness.wheel_at(x as f32, y as f32, 0.0, -20.0);
-        let moved = harness
-            .base()
-            .select_list_view()
-            .and_then(|view| view.thumb);
-        let moved = moved.unwrap_or_else(|| panic!("{at}: the thumb stands"));
-        let raster = frame(&mut harness, &at);
-        let shown = pixel(
-            &raster,
-            moved.x + moved.width / 2.0,
-            moved.y + moved.height / 2.0,
-        );
-        assert_ne!(shown, before, "{at}: the wheel shows the thumb");
-        let hit = harness.hit(
-            (moved.x + moved.width / 2.0) as f32,
-            (moved.y + moved.height / 2.0) as f32,
+        let thumb_px = pixel(&open_raster, at_thumb.0, at_thumb.1);
+        let row_bg_px = pixel(&open_raster, thumb.x - 6.0, at_thumb.1);
+        assert_within_one(row_bg_px, [255, 255, 255], &at);
+        assert_ne!(
+            thumb_px, row_bg_px,
+            "{at}: the thumb paints visibly on open"
         );
         assert!(
-            hit.is_some_and(|hit| hit.node_id != harness.node("#fx-long")),
+            thumb_px.iter().all(|&ch| ch < 220),
+            "{at}: light-scheme thumb fill is distinctly darker than white, reading {thumb_px:?}"
+        );
+
+        // Hit testing at thumb pixels continues to resolve the row underneath (Option B3).
+        let hit = harness.hit(at_thumb.0 as f32, at_thumb.1 as f32);
+        assert!(
+            hit.is_some_and(|hit| hit.node_id != select),
             "{at}: a hit at the thumb reads a row"
+        );
+
+        // Dragging the thumb downward moves the painted thumb and scrolls the rows without
+        // closing the popup or picking an option.
+        let drag_dy = 80.0;
+        harness.drag(
+            (at_thumb.0 as f32, at_thumb.1 as f32),
+            (at_thumb.0 as f32, (at_thumb.1 + drag_dy) as f32),
+            10,
+        );
+        assert_eq!(
+            harness.base().open_select(),
+            Some(select),
+            "{at}: thumb drag keeps the list open"
+        );
+        assert_eq!(
+            harness.base().select_value(select).as_deref(),
+            Some("0"),
+            "{at}: thumb drag does not change selection"
+        );
+        let moved_view = harness
+            .base()
+            .select_list_view()
+            .unwrap_or_else(|| panic!("{at}: list still has a view"));
+        assert_ne!(
+            moved_view.rows.first().map(|row| row.node),
+            first_row_before,
+            "{at}: thumb drag scrolls the visible rows"
+        );
+        let moved = moved_view
+            .thumb
+            .unwrap_or_else(|| panic!("{at}: the thumb stands after drag"));
+        assert!(
+            moved.y > thumb.y + 40.0,
+            "{at}: thumb moved downward from {} to {}",
+            thumb.y,
+            moved.y
+        );
+        let moved_raster = frame(&mut harness, &at);
+        let moved_center = (moved.x + moved.width / 2.0, moved.y + moved.height / 2.0);
+        let moved_thumb_px = pixel(&moved_raster, moved_center.0, moved_center.1);
+        let moved_bg_px = pixel(&moved_raster, moved.x - 6.0, moved_center.1);
+        assert_ne!(
+            moved_thumb_px, moved_bg_px,
+            "{at}: the moved thumb paints at its new position"
         );
     }
 }

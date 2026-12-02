@@ -55,7 +55,12 @@ pub struct Coverage {
 /// Adds every handler the session's screen shows now, `mounted` left out, to `seen`, once each,
 /// and the `click` of each virtual node whose canvas carries a `click` listener.
 fn see(session: &Session, seen: &mut Vec<HandlerRef>) {
-    let nodes = session.harness().doc.graph().nodes;
+    let doc = &session.harness().doc;
+    let nodes = doc.graph().nodes;
+    let mut elements = std::collections::HashMap::new();
+    for (node, id) in doc.element_ids() {
+        elements.entry(id).or_insert(node);
+    }
     let mut add = |id: &str, owner: Option<&String>, event: &str| {
         if event != "mounted"
             && !seen
@@ -79,6 +84,12 @@ fn see(session: &Session, seen: &mut Vec<HandlerRef>) {
         let Some(owner) = node.owner.as_ref() else {
             continue;
         };
+        let is_canvas = elements
+            .get(owner)
+            .is_some_and(|&owner_node| doc.virtual_nodes(owner_node).is_ok());
+        if !is_canvas {
+            continue;
+        }
         let canvas_clicks = nodes.iter().any(|canvas| {
             &canvas.id == owner && canvas.handlers.iter().any(|h| h.event == "click")
         });

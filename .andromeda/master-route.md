@@ -141,3 +141,4 @@
 2026-11-26-canvas-keyboard-path · complete · Canvas keyboard path — Circle Drawer's circles reached, selected and acted on by keyboard and click; engine, snapshot and tree focus agree · → chk:2026-11-26-canvas-keyboard-path
 2026-12-02-upstream-sync-ahead-of-drag-pan-and-zoom · complete · two-parent merge; left-out commits named with reasons; CI, a11y leg and audit green (v040-02) · → chk:2026-12-02-upstream-sync-ahead-of-drag-pan-and-zoom
 2026-12-02-the-drag-verb · complete · The drag verb — element, virtual node or offset; interpolated moves; settled and refused like every action; recorded, replayed, in actions; a widening fork (v040-12) · → chk:2026-12-02-the-drag-verb
+2026-12-02-select-list-thumb-dragged · complete · Select list thumb dragged — the list's thumb moved by `drag`, a long list scrolled by it (v040-12) · → chk:2026-12-02-select-list-thumb-dragged

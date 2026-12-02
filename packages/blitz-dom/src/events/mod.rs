@@ -139,6 +139,34 @@ fn map_dom_event_to_ui_event(
     }
 }
 
+fn handle_select_list_thumb_drag_event(
+    doc: &mut BaseDocument,
+    target: blitz_traits::node_id::NodeId,
+    data: &DomEventData,
+) -> bool {
+    if !matches!(doc.drag_mode, DragMode::SelectListThumbDrag(_)) {
+        return false;
+    }
+    match data {
+        DomEventData::PointerMove(event) => {
+            if handle_pointermove(doc, target, event) {
+                doc.shell_provider.request_redraw();
+            }
+            true
+        }
+        DomEventData::PointerUp(event) => {
+            handle_pointerup(doc, target, event, false);
+            true
+        }
+        DomEventData::PointerCancel(_) => {
+            doc.drag_mode = DragMode::None;
+            doc.shell_provider.request_redraw();
+            true
+        }
+        _ => false,
+    }
+}
+
 pub(crate) fn handle_dom_event(
     doc: &mut BaseDocument,
     event: &mut DomEvent,
@@ -163,6 +191,12 @@ pub(crate) fn handle_dom_event(
             DomEventData::PointerUp(data) => {
                 handle_pointerup(doc, event.target, data, true);
             }
+            DomEventData::PointerCancel(_)
+                if matches!(doc.drag_mode, DragMode::SelectListThumbDrag(_)) =>
+            {
+                doc.drag_mode = DragMode::None;
+                doc.shell_provider.request_redraw();
+            }
             // Cancelling `dragover` accepts the drop, with the `dropEffect` the event
             // was left with if that is an operation the source allows
             DomEventData::DragOver(data) => {
@@ -176,6 +210,9 @@ pub(crate) fn handle_dom_event(
     }
 
     let target_node_id = event.target;
+    if handle_select_list_thumb_drag_event(doc, target_node_id, &event.data) {
+        return;
+    }
     let node = &mut doc.nodes[target_node_id];
     let pos = node.absolute_position(0.0, 0.0);
 
@@ -279,7 +316,10 @@ pub(crate) fn handle_dom_event(
             // Do nothing (handled in PointerUp)
         }
         DomEventData::PointerCancel(_) => {
-            // Do nothing (active state is reset in the event driver)
+            if matches!(doc.drag_mode, DragMode::SelectListThumbDrag(_)) {
+                doc.drag_mode = DragMode::None;
+                doc.shell_provider.request_redraw();
+            }
         }
         DomEventData::Click(event) => {
             handle_click(doc, target_node_id, event);

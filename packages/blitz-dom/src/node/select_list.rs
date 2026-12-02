@@ -373,6 +373,39 @@ impl Geometry {
             height,
         })
     }
+
+    /// Whether the point lies on the scroll thumb.
+    pub(crate) fn thumb_holds(&self, x: f64, y: f64) -> bool {
+        if !x.is_finite() || !y.is_finite() {
+            return false;
+        }
+        self.thumb().is_some_and(|thumb| within(thumb, x, y))
+    }
+
+    /// The clamped scroll offset for an anchor-based thumb drag starting at
+    /// `(start_client_y, start_scroll_y)` when the pointer moves to `client_y`.
+    pub(crate) fn scroll_from_thumb_drag(
+        &self,
+        start_client_y: f64,
+        start_scroll_y: f64,
+        client_y: f64,
+    ) -> f64 {
+        let Some(thumb) = self.thumb() else {
+            return self.clamped(start_scroll_y);
+        };
+        let track_play = self.scrollport.height - thumb.height;
+        if track_play <= 0.0
+            || !track_play.is_finite()
+            || !client_y.is_finite()
+            || !start_client_y.is_finite()
+            || !start_scroll_y.is_finite()
+        {
+            return self.clamped(start_scroll_y);
+        }
+        let most = (self.rows.len() as f64 * self.row_height - self.scrollport.height).max(0.0);
+        let ratio = most / track_play;
+        self.clamped(start_scroll_y + (client_y - start_client_y) * ratio)
+    }
 }
 
 fn within(rect: BoundingRect, x: f64, y: f64) -> bool {
@@ -536,5 +569,79 @@ mod tests {
         assert_eq!(geometry_of(10, 50.0).rows_in_view(), 2..6);
         assert!(geometry_of(2, 0.0).thumb().is_none());
         assert!(geometry_of(10, 0.0).thumb().is_some());
+    }
+
+    #[test]
+    fn thumb_holds_matches_thumb_rect_edges_and_rejects_non_finite_or_non_overflowing() {
+        assert!(!geometry_of(2, 0.0).thumb_holds(105.0, 110.0));
+        let geometry = geometry_of(10, 0.0);
+        let thumb = geometry.thumb().expect("overflowing list has thumb");
+        assert!(geometry.thumb_holds(thumb.x, thumb.y));
+        assert!(geometry.thumb_holds(thumb.x + thumb.width - 0.01, thumb.y + thumb.height - 0.01));
+        assert!(!geometry.thumb_holds(thumb.x - 0.01, thumb.y));
+        assert!(!geometry.thumb_holds(thumb.x + thumb.width, thumb.y));
+        assert!(!geometry.thumb_holds(thumb.x, thumb.y - 0.01));
+        assert!(!geometry.thumb_holds(thumb.x, thumb.y + thumb.height));
+        for hostile in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(!geometry.thumb_holds(hostile, thumb.y));
+            assert!(!geometry.thumb_holds(thumb.x, hostile));
+        }
+    }
+
+    #[test]
+    fn scroll_from_thumb_drag_is_monotonic_clamped_step_invariant_and_finite() {
+        let geometry = geometry_of(10, 0.0);
+        let thumb = geometry.thumb().expect("overflowing list has thumb");
+        let track_play = geometry.scrollport.height - thumb.height;
+        let start_y = thumb.y + thumb.height / 2.0;
+
+        // Zero-delta invariance.
+        assert_eq!(geometry.scroll_from_thumb_drag(start_y, 0.0, start_y), 0.0);
+        assert_eq!(
+            geometry.scroll_from_thumb_drag(start_y, 50.0, start_y),
+            50.0
+        );
+
+        // Monotonic downward progress and exact clamping at 0.0 and most (140.0).
+        let quarter = geometry.scroll_from_thumb_drag(start_y, 0.0, start_y + track_play * 0.25);
+        let half = geometry.scroll_from_thumb_drag(start_y, 0.0, start_y + track_play * 0.5);
+        let full = geometry.scroll_from_thumb_drag(start_y, 0.0, start_y + track_play);
+        let past_bottom = geometry.scroll_from_thumb_drag(start_y, 0.0, start_y + track_play * 3.0);
+        let past_top = geometry.scroll_from_thumb_drag(start_y, 40.0, start_y - track_play * 3.0);
+        assert!(0.0 < quarter && quarter < half && half < full);
+        assert!((full - 140.0).abs() < 1e-9);
+        assert_eq!(past_bottom, 140.0);
+        assert_eq!(past_top, 0.0);
+
+        // Anchor-based math lands identically across single-step and multi-step paths.
+        let target_y = start_y + track_play * 0.65;
+        let single_step = geometry.scroll_from_thumb_drag(start_y, 0.0, target_y);
+        let mut stepped = 0.0;
+        for step in 1..=100 {
+            let y = start_y + (target_y - start_y) * (step as f64 / 100.0);
+            stepped = geometry.scroll_from_thumb_drag(start_y, 0.0, y);
+        }
+        assert_eq!(single_step, stepped);
+
+        // Degenerate zero track play (scrollport.height <= MIN_THUMB_HEIGHT) and non-finite inputs.
+        let degenerate = Geometry {
+            scrollport: rect(10.0, 100.0, 100.0, 16.0),
+            ..geometry_of(10, 20.0)
+        };
+        assert_eq!(degenerate.scroll_from_thumb_drag(108.0, 20.0, 150.0), 20.0);
+        for hostile in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                geometry.scroll_from_thumb_drag(hostile, 30.0, start_y),
+                30.0
+            );
+            assert_eq!(
+                geometry.scroll_from_thumb_drag(start_y, hostile, start_y + 10.0),
+                0.0
+            );
+            assert_eq!(
+                geometry.scroll_from_thumb_drag(start_y, 30.0, hostile),
+                30.0
+            );
+        }
     }
 }

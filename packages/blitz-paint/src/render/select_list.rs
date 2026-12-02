@@ -34,7 +34,6 @@ impl BlitzDomPainter<'_, '_> {
         for row in &view.rows {
             self.paint_list_row(scene, row);
         }
-        #[cfg(feature = "scrollbars")]
         self.paint_list_thumb(scene, &view);
         scene.pop_layer();
     }
@@ -138,29 +137,49 @@ impl BlitzDomPainter<'_, '_> {
         scene.pop_layer();
     }
 
-    /// The scroll thumb, painted and not interactive, in the default palette for the used scheme at
-    /// the opacity the select's overlay scrollbars read.
-    #[cfg(feature = "scrollbars")]
+    /// The scroll thumb, painted visibly whenever the open list overflows, with an active drag
+    /// tint and a thin contrast stroke so it stays legible over light and dark option backgrounds.
     fn paint_list_thumb(&self, scene: &mut impl PaintScene, view: &SelectListView) {
-        let opacity = self.dom.scrollbar_opacity(view.select);
-        if opacity == 0.0 {
-            return;
-        }
         let Some(thumb) = view.thumb.and_then(|thumb| self.device_rect(thumb)) else {
             return;
         };
         let dark = self.dom.viewport().color_scheme == blitz_traits::shell::ColorScheme::Dark;
-        let color = if dark {
-            Color::from_rgba8(214, 214, 214, 178)
-        } else {
-            Color::from_rgba8(128, 128, 128, 178)
+        let active = self.dom.is_select_list_thumb_dragging(view.select);
+        let (fill, stroke) = match (dark, active) {
+            (true, true) => (
+                Color::from_rgba8(172, 172, 172, 255),
+                Color::from_rgba8(0, 0, 0, 102),
+            ),
+            (true, false) => (
+                Color::from_rgba8(214, 214, 214, 178),
+                Color::from_rgba8(0, 0, 0, 102),
+            ),
+            (false, true) => (
+                Color::from_rgba8(170, 170, 170, 255),
+                Color::from_rgba8(255, 255, 255, 102),
+            ),
+            (false, false) => (
+                Color::from_rgba8(128, 128, 128, 178),
+                Color::from_rgba8(255, 255, 255, 102),
+            ),
         };
+        let radius = thumb.width() / 2.0;
         scene.fill(
             Fill::NonZero,
             Affine::IDENTITY,
-            color.multiply_alpha(opacity),
+            fill,
             None,
-            &thumb.to_rounded_rect(thumb.width() / 2.0),
+            &thumb.to_rounded_rect(radius),
+            anyrender::AntiAliasing::Enabled,
+        );
+        let stroke_width = self.scale;
+        let stroke_rect = thumb.inset(-stroke_width / 2.0);
+        scene.stroke(
+            &Stroke::new(stroke_width),
+            Affine::IDENTITY,
+            stroke,
+            None,
+            &stroke_rect.to_rounded_rect((radius - stroke_width / 2.0).max(0.0)),
             anyrender::AntiAliasing::Enabled,
         );
     }

@@ -789,6 +789,11 @@ impl Target {
         self.virtual_id = Some(id.to_string());
         self
     }
+
+    /// Whether this target was resolved from a virtual node id.
+    pub(crate) fn is_virtual(&self) -> bool {
+        self.virtual_id.is_some()
+    }
 }
 
 /// The screen of the held instance, its ids recorded.
@@ -1013,12 +1018,11 @@ pub(crate) fn action_point(
 /// a hit at a point scrolled out of view answers what shows there, which reads as covered.
 pub(crate) fn in_view(harness: &Harness<DioxusDocument>, target: &Target) -> bool {
     let (x, y) = target.centre;
-    harness
-        .base()
-        .visible_region(target.node)
-        .is_some_and(|seen| {
-            x >= seen.x && x <= seen.x + seen.width && y >= seen.y && y <= seen.y + seen.height
-        })
+    let region = crate::drag::virtual_target_clip_region(harness, target)
+        .or_else(|| harness.base().visible_region(target.node));
+    region.is_some_and(|seen| {
+        x >= seen.x && x <= seen.x + seen.width && y >= seen.y && y <= seen.y + seen.height
+    })
 }
 
 /// The device pixels of `target` that can be seen: its bounds within the visible part of

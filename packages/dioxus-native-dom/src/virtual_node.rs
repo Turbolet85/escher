@@ -132,6 +132,59 @@ impl DioxusDocument {
             height: region.height,
         })
     }
+
+    /// Appends the synthetic scroll thumb virtual node (`{select_id}///thumb`, `Role::ScrollBar`,
+    /// fixed engine name `"Scroll thumb"`) as the last child of the open `<select>` when its list
+    /// overflows (`view.thumb.is_some()`).
+    pub(crate) fn append_select_list_thumb(
+        &self,
+        tree: &mut accesskit::TreeUpdate,
+        places: &mut std::collections::HashMap<
+            accesskit::NodeId,
+            crate::dioxus_document::VirtualPlace,
+        >,
+    ) {
+        let (select, thumb, disabled) = {
+            let inner = self.inner.borrow();
+            let Some(view) = inner.select_list_view() else {
+                return;
+            };
+            let Some(thumb) = view.thumb else {
+                return;
+            };
+            let disabled = inner
+                .get_node(view.select)
+                .and_then(|node| node.element_data())
+                .is_some_and(|el| el.is_disabled());
+            (view.select, thumb, disabled)
+        };
+        let Some(select_id) = self.element_id(select) else {
+            return;
+        };
+        let Some(author_id) = virtual_node_id(&select_id, "thumb") else {
+            return;
+        };
+        let Some(id) = tree_id(select, 0) else {
+            return;
+        };
+        let parent_tree_id = accesskit::NodeId(select.as_u64());
+        let Some((_, parent)) = tree
+            .nodes
+            .iter_mut()
+            .find(|(tid, _)| *tid == parent_tree_id)
+        else {
+            return;
+        };
+        let mut node = accesskit::Node::new(accesskit::Role::ScrollBar);
+        node.set_label("Scroll thumb");
+        node.set_author_id(author_id);
+        if disabled {
+            node.set_disabled();
+        }
+        parent.push_child(id);
+        tree.nodes.push((id, node));
+        places.insert(id, crate::dioxus_document::VirtualPlace { bounds: thumb });
+    }
 }
 
 /// The accessibility tree id of the `n`th taken node of `canvas`: the canvas's slot index in the

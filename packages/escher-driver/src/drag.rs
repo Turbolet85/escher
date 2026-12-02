@@ -49,6 +49,24 @@ pub(crate) fn run(
     }))
 }
 
+/// The clip region a virtual target is checked against by `in_view`: an open select list's
+/// scrollport when `target` is a virtual node owned by the open select, or `None` otherwise
+/// (falling back to `BaseDocument::visible_region`).
+pub(crate) fn virtual_target_clip_region(
+    harness: &Harness<DioxusDocument>,
+    target: &Target,
+) -> Option<dioxus_native_dom::BoundingRect> {
+    if !target.is_virtual() {
+        return None;
+    }
+    let doc = harness.base();
+    if doc.open_select() == Some(target.node()) {
+        doc.select_list_view().map(|view| view.scrollport)
+    } else {
+        None
+    }
+}
+
 fn locate_any(harness: &Harness<DioxusDocument>, screen: &Snapshot, id: &str) -> Option<Target> {
     if id.contains(VIRTUAL_KEY_SEPARATOR) {
         locate_virtual(harness, screen, id)

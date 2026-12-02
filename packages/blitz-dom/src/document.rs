@@ -1158,6 +1158,12 @@ impl BaseDocument {
     pub fn close_select_list(&mut self) {
         if let Some(list) = self.select_list.take() {
             self.select_typeahead = None;
+            if matches!(
+                self.drag_mode,
+                DragMode::SelectListThumbDrag(state) if state.select == list.select
+            ) {
+                self.drag_mode = DragMode::None;
+            }
             self.changed_nodes.insert(list.select);
             self.shell_provider.request_redraw();
         }
@@ -1264,6 +1270,50 @@ impl BaseDocument {
             y: (client_y - geometry.bounds.y) as f32,
             is_text: false,
         })
+    }
+
+    /// Whether the page point `(x, y)` lies on the open list's scroll thumb; returns the select
+    /// node, client-space y coordinate, and current clamped scroll offset.
+    pub(crate) fn select_list_thumb_hit(&self, x: f32, y: f32) -> Option<(NodeId, f64, f64)> {
+        let list = self.live_select_list()?;
+        let geometry = select_list::geometry(self, list);
+        let scroll = self.viewport_scroll();
+        let (client_x, client_y) = (f64::from(x) - scroll.x, f64::from(y) - scroll.y);
+        geometry.thumb_holds(client_x, client_y).then_some((
+            list.select,
+            client_y,
+            geometry.scroll_y,
+        ))
+    }
+
+    /// Updates the open list's scroll offset from an active thumb drag at page `page_y`; returns
+    /// `false` if `select`'s list closed mid-drag.
+    pub(crate) fn drag_select_list_thumb(
+        &mut self,
+        select: NodeId,
+        start_client_y: f64,
+        start_scroll_y: f64,
+        page_y: f32,
+    ) -> bool {
+        let Some(list) = self.select_list_for(select) else {
+            return false;
+        };
+        let geometry = select_list::geometry(self, list);
+        let client_y = f64::from(page_y) - self.viewport_scroll().y;
+        let scroll_y = geometry.scroll_from_thumb_drag(start_client_y, start_scroll_y, client_y);
+        if let Some(list) = self.select_list.as_mut() {
+            list.scroll_y = scroll_y;
+        }
+        self.shell_provider.request_redraw();
+        true
+    }
+
+    /// Whether `select`'s open list scroll thumb is currently being dragged.
+    pub fn is_select_list_thumb_dragging(&self, select: NodeId) -> bool {
+        matches!(
+            self.drag_mode,
+            DragMode::SelectListThumbDrag(state) if state.select == select
+        )
     }
 
     /// The select whose list stands open, if any.
@@ -1708,6 +1758,7 @@ impl BaseDocument {
         let drag_references_node = match &self.drag_mode {
             DragMode::Panning(state) => state.target == node_id,
             DragMode::ScrollbarDrag(state) => state.scrollbar.node_id == node_id,
+            DragMode::SelectListThumbDrag(state) => state.select == node_id,
             DragMode::Selecting | DragMode::None => false,
         };
         if drag_references_node {

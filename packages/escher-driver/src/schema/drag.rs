@@ -12,22 +12,22 @@ pub(crate) const DRAG: VerbSpec = VerbSpec {
     help: "drags from the element an id names to another element (`to`) or by a CSS-pixel offset \
            (`dx` and `dy`), moving in interpolated pointer steps (`steps`, default 10), then \
            settles; pass either `to` alone or both `dx` and `dy`; an id a snapshot lists for a \
-           node a canvas declares is taken for `id` and `to` at the centre of its region, on its \
-           canvas",
+           node a canvas declares or an overflowing open select list's scroll thumb \
+           (`{select}///thumb`) is taken for `id` and `to` at the centre of its region",
     args: &[
         ArgSpec {
             name: "id",
             kind: ArgKind::Id,
             required: true,
-            help: "the id of the source element or canvas-declared node to press, as a snapshot \
-                   lists it",
+            help: "the id of the source element, canvas-declared node, or open select list thumb \
+                   to press, as a snapshot lists it",
         },
         ArgSpec {
             name: "to",
             kind: ArgKind::Id,
             required: false,
-            help: "the id of the destination element or canvas-declared node to release on; \
-                   mutually exclusive with `dx` and `dy`",
+            help: "the id of the destination element, canvas-declared node, or open select list \
+                   thumb to release on; mutually exclusive with `dx` and `dy`",
         },
         ArgSpec {
             name: "dx",

@@ -81,7 +81,8 @@ Witnesses: `stand_snapshot`, `stand_snapshot_state`, `stand_snapshot_text`, `sta
 `click`, `type`, `scroll` and `drag` name their target by stable id; `press` acts on what holds focus. Each acting verb is one
 settled step and returns its diff. An id the screen does not read is refused `stale` when an earlier screen of the
 session read it, else `not-found`; a `click`, `type` or `drag` on a target that cannot take it is refused `disabled`,
-`off-screen` or `covered`, in that order. `drag` presses on `id` (DOM element or canvas-declared virtual node), moves
+`off-screen` or `covered`, in that order. `drag` presses on `id` (DOM element, canvas-declared virtual node, or an
+overflowing open `select` list's scroll thumb `{select}///thumb`), moves
 in `steps` (1 to 100, default 10) interpolated scroll-aware pointer steps to another element (`to`) or by a CSS-pixel
 offset (`dx`, `dy`, each -10,000 to 10,000, destination checked against logical viewport bounds), and releases with no
 button held; source and destination are validated against one snapshot before any pointer event runs. `type` replaces what a control holds, and on a `select` it chooses the first
@@ -93,7 +94,7 @@ it and answers `in_view`. The six acting verbs wait on a page load in flight for
 time, moving no time on the instance; a step that does not go quiet answers `settled: false` with its busy class.
 
 Witnesses: `stand_act_ids`, `stand_act_keys`, `stand_act_filled`, `stand_act_disabled`, `stand_act_obstructed`,
-`stand_act_scroll`, `stand_act_drag`, `stand_act_select`, `stand_act_popup`, `stand_act_states`, `stand_settle`, `stand_load_wait`.
+`stand_act_scroll`, `stand_act_drag`, `stand_select_thumb_drag`, `stand_act_select`, `stand_act_popup`, `stand_act_states`, `stand_settle`, `stand_load_wait`.
 
 ### Errors with the action
 
@@ -218,8 +219,10 @@ inside its canvas; handler coverage lists a node's `click` under its own id, own
 canvas carries a `click` listener, exercised where a replayed accepted `click` named that id, the dispatch counting
 the canvas's listener under the canvas's id; and exploration acts on each as on every listed node. Each of these
 answers carries its id and no declared name. No walk writes the form. Circle Drawer's circles are the stand's
-virtual nodes.
-Witnesses: `virtual_nodes_as_elements`, `virtual_nodes_in_every_read`, `stand_circle_nodes`.
+virtual nodes. An overflowing open drop-down `select` list also exposes its scroll thumb as `{select}///thumb`
+(`ScrollBar`, fixed engine name `"Scroll thumb"`, `layout` placer `SelectList`, owned by the `select`, with no
+coverage `click` synthesis).
+Witnesses: `virtual_nodes_as_elements`, `virtual_nodes_in_every_read`, `stand_circle_nodes`, `stand_select_thumb_drag`.
 
 Witnesses: `stand_graph`, `stand_non_lean_tasks` (the `clickable` count per task), `dioxus_runtime_probe`.
 
@@ -470,9 +473,12 @@ The driver's own refusal texts state three readings that are off:
   it. The lint's `contrast` reads a highlighted row at its painted pair, the pair a `multiple` select's chosen row
   reads at the default sheet. What an assistive technology reads of it is unmeasured. Pinned by `select_popup`,
   `select_popup_painted`, `stand_act_popup` and `stand_lint`.
-- **The list's thumb and one row height.** The thumb is painted and not draggable; keys, the wheel and `scroll` reach the
-  rows. All rows take one height, the tallest row's, measured at opening and never shorter than the select's own line,
-  so a row with a larger authored font is painted whole. Pinned by `select_popup` and `select_popup_painted`.
+- **The list's thumb and one row height.** An overflowing open list paints its scroll thumb immediately on open with a
+  contrast stroke and exposes it as `{select}///thumb` (`ScrollBar`, `"Scroll thumb"`); `drag` on the thumb scrolls the
+  list without shifting highlight, choosing an option or closing the popup, alongside keys, the wheel and `scroll`. All
+  rows take one height, the tallest row's, measured at opening and never shorter than the select's own line, so a row
+  with a larger authored font is painted whole. Pinned by `select_popup`, `select_popup_painted` and
+  `stand_select_thumb_drag`.
 - **`change` on a text input and a range.** They fire `input` and no `change`. Pinned by `text_range_no_change_event`.
 - **The UI graph's reach.** Only states an app registers are graphed. A handler's writes before it runs are what its
   declaration states, so only as true as the code it names; a handler the session never runs keeps its declaration

@@ -426,6 +426,7 @@ impl DioxusDocument {
             }
         }
         tree.nodes.extend(added);
+        self.append_select_list_thumb(&mut tree, &mut places);
         (tree, places)
     }
 }
