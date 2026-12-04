@@ -439,7 +439,9 @@ class LegScriptTest(unittest.TestCase):
                       "accessibility_label", "accessibility_description", "accessibility_merged_states",
                       "accessibility_active_descendant_unread", "inert_subtree", "select_interaction",
                       "stand_act_select", "key_press_after_container_lost_its_box", "focus_fixup_unshown", "select_popup",
-                      "select_popup_painted", "stand_act_popup", "virtual_nodes_as_elements")),
+                      "select_popup_painted", "stand_act_popup", "virtual_nodes_as_elements",
+                      "stand_circle_nodes", "stand_node_graph", "stand_canvas_click",
+                      "stand_select_thumb_drag", "virtual_nodes_declared")),
         ):
             with self.subTest(leg=leg):
                 words = self.leg_log_words(leg)

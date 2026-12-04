@@ -117,6 +117,18 @@ pub const CELLS_TAB_ORDER: [&str; 2] = ["back-btn", "cells-grid"];
 /// canvas is one stop whose keys move the selection among its circles.
 pub const CIRCLE_DRAWER_TAB_ORDER: [&str; 2] = ["back-btn", "circle-canvas"];
 
+/// The focus sequence of Node Graph: the shell's Back button, its five toolbar buttons and its
+/// one canvas stop.
+pub const NODE_GRAPH_TAB_ORDER: [&str; 7] = [
+    "back-btn",
+    "ng-select-next",
+    "ng-wire-toggle",
+    "ng-zoom-in",
+    "ng-zoom-out",
+    "ng-reset",
+    "ng-canvas",
+];
+
 /// The ids of the snapshot nodes reading focused, asserted to be the element the
 /// accessibility tree reports as its focus: none when that is the `Window`.
 #[track_caller]
@@ -306,8 +318,8 @@ pub enum Drive {
 /// another cell, so two cells are clicked in turn, and the grid's editor is left once by Enter and
 /// once by Tab. Circle Drawer's first click adds a circle; its two later clicks on one point
 /// select it and open its dialog; its Close, below the view while the canvas keeps its size, is
-/// reached by Tab from the diameter and pressed by Enter; then a click focuses the canvas, whose
-/// keys move the selection and open the dialog again.
+/// reached by Tab from the diameter and pressed by Enter, which returns focus to the canvas so
+/// its keys move the selection and open the dialog again.
 pub const GRAPH_DRIVES: [(&str, &[Drive]); 8] = [
     ("Counter", &[Drive::Click("counter-increment")]),
     (
@@ -366,7 +378,6 @@ pub const GRAPH_DRIVES: [(&str, &[Drive]); 8] = [
             Drive::Click("circle-diameter"),
             Drive::Press("tab"),
             Drive::Press("enter"),
-            Drive::Click("circle-canvas"),
             Drive::Press("arrow-right"),
             Drive::Press("enter"),
         ],

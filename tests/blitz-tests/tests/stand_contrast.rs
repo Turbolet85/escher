@@ -21,10 +21,12 @@
 
 use std::time::Instant;
 
-use blitz_test_harness::{Harness, PixelRect, TextContrast};
+use blitz_dom::{ScrollBehavior, ScrollLogicalPosition};
+use blitz_test_harness::{Harness, PixelRect, TextContrast, contrast_ratio};
 use dioxus_native_dom::DioxusDocument;
 use escher_driver::LOAD_WAIT;
 use keyboard_types::{Key, NamedKey};
+use peniko::Color;
 use seven_guis::stand::{self, LeanTask};
 
 mod common;
@@ -799,5 +801,203 @@ fn every_colour_state_meets_its_ratio() {
             "{}: pass, fail, exempt-inactive and no-text rows",
             mode(incremental)
         );
+    }
+}
+
+/// Reads the painted RGB colour of a single device pixel at `(x, y)` in CSS px (at scale 1.0).
+#[track_caller]
+fn painted_pixel(harness: &mut Harness<DioxusDocument>, x: f64, y: f64, at: &str) -> Color {
+    let raster = harness.screenshot_rect(PixelRect {
+        x: x.round() as u32,
+        y: y.round() as u32,
+        width: 1,
+        height: 1,
+    });
+    assert!(raster.is_ok(), "{at}: the pixel is painted");
+    let rgba = raster.unwrap().rgba;
+    Color::from_rgb8(rgba[0], rgba[1], rgba[2])
+}
+
+#[test]
+fn circle_drawer_meets_its_ratios() {
+    let label_fg = Color::from_rgb8(0x1a, 0x1a, 0x1a);
+    let white = Color::from_rgb8(0xff, 0xff, 0xff);
+    for incremental in [false, true] {
+        let m = mode(incremental);
+        let mut harness = stand::boot_circle_drawer(stand::options(incremental));
+
+        for (row, selector) in ["#back-btn", "#task-title"].into_iter().enumerate() {
+            let at = format!("{m}, Circle Drawer, boot row {row}");
+            assert_meets_its_ratio(&harness, selector, &at);
+        }
+        for (row, selector) in ["#circle-undo", "#circle-redo"].into_iter().enumerate() {
+            let at = format!("{m}, Circle Drawer, inactive row {row}");
+            assert!(
+                matches!(read(&harness, selector, &at), ExemptInactive(_)),
+                "{at}: disabled toolbar button reads ExemptInactive"
+            );
+        }
+
+        // Add a circle so Undo is enabled and sample unselected + selected painted circle fills.
+        let origin = {
+            let snap = harness.doc.snapshot();
+            let canvas = common::node(&snap, "circle-canvas");
+            (canvas.bounds.x + 2.0, canvas.bounds.y + 2.0)
+        };
+        harness.click_at((origin.0 + 100.0) as f32, (origin.1 + 100.0) as f32);
+        assert!(
+            harness.settle().is_ok(),
+            "{m}, Circle Drawer: click settles"
+        );
+
+        let unselected_bg = painted_pixel(
+            &mut harness,
+            origin.0 + 100.0,
+            origin.1 + 87.0,
+            &format!("{m}, Circle Drawer, unselected fill"),
+        );
+        assert!(
+            unselected_bg != white && contrast_ratio(label_fg, unselected_bg) >= 4.5,
+            "{m}, Circle Drawer: unselected circle fill meets SC 1.4.3 against label colour"
+        );
+
+        harness.press(Key::Named(NamedKey::ArrowRight));
+        let selected_bg = painted_pixel(
+            &mut harness,
+            origin.0 + 100.0,
+            origin.1 + 87.0,
+            &format!("{m}, Circle Drawer, selected fill"),
+        );
+        assert!(
+            selected_bg != white
+                && selected_bg != unselected_bg
+                && contrast_ratio(label_fg, selected_bg) >= 4.5,
+            "{m}, Circle Drawer: selected circle fill meets SC 1.4.3 against label colour"
+        );
+
+        // Undo enabled at rest and hover.
+        let at_undo = format!("{m}, Circle Drawer, undo rest");
+        assert_meets_its_ratio(&harness, "#circle-undo", &at_undo);
+        let at_undo_hover = format!("{m}, Circle Drawer, undo hover");
+        reach(&mut harness, Reach::Hover, "circle-undo", &at_undo_hover);
+        assert_meets_its_ratio(&harness, "#circle-undo", &at_undo_hover);
+
+        // Click Undo -> Redo enabled at rest and hover.
+        harness.click("#circle-undo");
+        let at_redo = format!("{m}, Circle Drawer, redo rest");
+        assert_meets_its_ratio(&harness, "#circle-redo", &at_redo);
+        let at_redo_hover = format!("{m}, Circle Drawer, redo hover");
+        reach(&mut harness, Reach::Hover, "circle-redo", &at_redo_hover);
+        assert_meets_its_ratio(&harness, "#circle-redo", &at_redo_hover);
+
+        // Click Redo, select c1 and open diameter dialog via Enter; check dialog text and Close.
+        harness.click("#circle-redo");
+        harness.click("#circle-canvas");
+        harness.press(Key::Named(NamedKey::ArrowRight));
+        harness.press(Key::Named(NamedKey::Enter));
+        assert!(
+            harness.query("#circle-close").is_some(),
+            "{m}, Circle Drawer: dialog opens"
+        );
+        let at_dialog_p = format!("{m}, Circle Drawer, dialog text");
+        assert_meets_its_ratio(&harness, ".cd-dialog p", &at_dialog_p);
+        let at_close = format!("{m}, Circle Drawer, close rest");
+        assert_meets_its_ratio(&harness, "#circle-close", &at_close);
+        let close_node = harness.node("#circle-close");
+        harness.base_mut().scroll_into_view(
+            close_node,
+            ScrollBehavior::Instant,
+            ScrollLogicalPosition::Center,
+            ScrollLogicalPosition::Center,
+        );
+        harness.pump();
+        let at_close_hover = format!("{m}, Circle Drawer, close hover");
+        let scroll = harness.base().viewport_scroll();
+        let rect = harness.layout_rect_of(close_node);
+        let (hx, hy) = (
+            rect.x + rect.width / 2.0 - scroll.x as f32,
+            rect.y + rect.height / 2.0 - scroll.y as f32,
+        );
+        harness.move_mouse_to(hx, hy);
+        assert!(
+            harness.hovered() == Some(close_node),
+            "{at_close_hover}: pointer hovers close button"
+        );
+        assert_meets_its_ratio(&harness, "#circle-close", &at_close_hover);
+    }
+}
+
+#[test]
+fn node_graph_meets_its_ratios() {
+    const REST: [&str; 8] = [
+        "#back-btn",
+        "#task-title",
+        "#ng-status",
+        "#ng-select-next",
+        "#ng-wire-toggle",
+        "#ng-zoom-in",
+        "#ng-zoom-out",
+        "#ng-reset",
+    ];
+    const BUTTONS: [&str; 5] = [
+        "ng-select-next",
+        "ng-wire-toggle",
+        "ng-zoom-in",
+        "ng-zoom-out",
+        "ng-reset",
+    ];
+    let label_fg = Color::from_rgb8(0x1a, 0x1a, 0x1a);
+    let white = Color::from_rgb8(0xff, 0xff, 0xff);
+
+    for incremental in [false, true] {
+        let m = mode(incremental);
+        let mut harness = stand::boot_node_graph(stand::options(incremental));
+
+        for (row, selector) in REST.into_iter().enumerate() {
+            let at = format!("{m}, Node Graph, rest row {row}");
+            assert_meets_its_ratio(&harness, selector, &at);
+        }
+
+        // Sample real painted interior pixels of unselected (`node-filter`) and selected (`node-src`) boxes.
+        let (unselected_xy, selected_xy) = {
+            let snap = harness.doc.snapshot();
+            let filter = common::node(&snap, "ng-canvas///node-filter");
+            let src = common::node(&snap, "ng-canvas///node-src");
+            (
+                (filter.bounds.x + 8.0, filter.bounds.y + 8.0),
+                (src.bounds.x + 8.0, src.bounds.y + 8.0),
+            )
+        };
+        let unselected_bg = painted_pixel(
+            &mut harness,
+            unselected_xy.0,
+            unselected_xy.1,
+            &format!("{m}, Node Graph, unselected node fill"),
+        );
+        let selected_bg = painted_pixel(
+            &mut harness,
+            selected_xy.0,
+            selected_xy.1,
+            &format!("{m}, Node Graph, selected node fill"),
+        );
+        assert!(
+            unselected_bg != white && contrast_ratio(label_fg, unselected_bg) >= 4.5,
+            "{m}, Node Graph: unselected node fill meets SC 1.4.3 against title colour"
+        );
+        assert!(
+            selected_bg != white
+                && selected_bg != unselected_bg
+                && contrast_ratio(label_fg, selected_bg) >= 4.5,
+            "{m}, Node Graph: selected node fill meets SC 1.4.3 against title colour"
+        );
+
+        for (row, id) in BUTTONS.into_iter().enumerate() {
+            for (state_idx, how) in [Reach::Hover, Reach::Active].into_iter().enumerate() {
+                let at = format!("{m}, Node Graph, button {row}, state {state_idx}");
+                let mut harness = stand::boot_node_graph(stand::options(incremental));
+                reach(&mut harness, how, id, &at);
+                assert_meets_its_ratio(&harness, &format!("#{id}"), &at);
+            }
+        }
     }
 }

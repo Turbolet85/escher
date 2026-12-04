@@ -432,6 +432,7 @@ pub fn CircleDrawer() -> Element {
                     input {
                         id: "circle-diameter",
                         r#type: "range",
+                        aria_label: "Circle diameter",
                         min: "5",
                         max: "100",
                         value: "{dialog_r() * 2.0}",
@@ -451,7 +452,15 @@ pub fn CircleDrawer() -> Element {
                     p { "Diameter: {(dialog_r() * 2.0) as u32}px" }
                     button {
                         id: "circle-close",
-                        onclick: move |_| dialog_idx.set(None),
+                        onclick: move |evt| {
+                            // Cancel the button's default click action (`click_button`), which
+                            // otherwise re-focuses `#circle-close` right before it unmounts.
+                            evt.prevent_default();
+                            dialog_idx.set(None);
+                            if let Some(handle) = canvas_handle() {
+                                drop(handle.set_focus(true));
+                            }
+                        },
                         "Close"
                     }
                 }

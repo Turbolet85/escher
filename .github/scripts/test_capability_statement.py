@@ -32,6 +32,11 @@ NUMBER_WORDS = {
     18: "eighteen",
     19: "nineteen",
     20: "twenty",
+    21: "twenty-one",
+    22: "twenty-two",
+    23: "twenty-three",
+    24: "twenty-four",
+    25: "twenty-five",
 }
 
 
@@ -124,7 +129,7 @@ class CapabilityStatementTest(unittest.TestCase):
         named = len(stand_repeat_named_targets())
         files = len(a11y_leg_files())
         self.assertEqual(named, 17)
-        self.assertEqual(files, 20)
+        self.assertEqual(files, 25)
         for phrase in (f"{number_word(named)} named blitz-tests targets", f"runs {number_word(files)} files"):
             self.assertTrue(phrase in statement, phrase)
 

@@ -437,6 +437,22 @@ fn a_click_focuses_the_canvas_and_a_press_acts_on_its_circle() {
             opened.added().contains(&"circle-diameter") && attr(&session, "adjusting") == "1",
             "{at}: Enter opens the dialog on c1"
         );
+        {
+            let tree = session.harness().doc.accessibility_tree();
+            let nodes = common::by_id(&tree);
+            let (_, slider_tree) = common::tree_node(&tree, "circle-diameter");
+            assert!(
+                slider_tree.role() == Role::Slider
+                    && common::name(&nodes, slider_tree) == "Circle diameter",
+                "{at}: the diameter slider carries Role::Slider and its accessible name in the tree"
+            );
+            let screen = session.harness().doc.snapshot();
+            let slider_snap = common::node(&screen, "circle-diameter");
+            assert!(
+                slider_snap.role == Role::Slider && slider_snap.name == "Circle diameter",
+                "{at}: the diameter slider carries Role::Slider and its accessible name in the snapshot"
+            );
+        }
         acts(&mut session, &scroll("circle-close"), &at);
         acts(&mut session, &click("circle-close"), &at);
         assert!(
@@ -448,7 +464,10 @@ fn a_click_focuses_the_canvas_and_a_press_acts_on_its_circle() {
                 .is_none(),
             "{at}: Close closes the dialog"
         );
-        acts(&mut session, &click(&node(1)), &at);
+        assert!(
+            canvas_focused(&session),
+            "{at}: Close restores focus to the canvas across engine, tree and snapshot"
+        );
         acts(&mut session, &press("arrow-right", false), &at);
         assert!(
             selected_nodes(&session) == [node(2)] && attr(&session, "selected") == "2",

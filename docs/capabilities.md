@@ -646,7 +646,7 @@ is claimed as met. The three are proven headless on the stand: by `stand_keyboar
 Enter and Space on each stand button, and Cells' and Circle Drawer's one-stop composites), `stand_contrast` (every stand control's text and background pair, row for row)
 and `stand_accessibility_ids`.
 
-The `a11y` CI leg runs twenty files and read 20 · 201 · 0 · 0 (result lines · passed · failed · ignored) on the
+The `a11y` CI leg runs twenty-five files and read 20 · 201 · 0 · 0 (result lines · passed · failed · ignored) on the
 dev host on 2026-11-26. It is no required status check. Eleven of its files also run three rounds in `stand-repeat`.
 
 Contrast: the stand's accent controls are white on `#3a5ce5` at 5.47, on its hover shade at 6.83 and on its active
@@ -730,7 +730,7 @@ The checks named above live in `tests/blitz-tests/tests/` and `examples/seven_gu
 They run in these CI legs (`.github/scripts/ci-leg.sh`):
 
 - **`test`**: the whole workspace, on linux, macOS and windows.
-- **`a11y`**: the twenty accessibility files.
+- **`a11y`**: the twenty-five accessibility files.
 - **`stand-repeat`**: the `stand_*` files, seventeen named blitz-tests targets and seven_guis' eight process checks,
   three rounds under a zero-failure budget; with 64 files and seventeen named targets it read 273 · 1467 · 0 · 30 on
   CI#44225111039. Among the seventeen: `visible_region_transformed`, `hit_non_invertible_transform`, `open_state`,

@@ -22,7 +22,7 @@ use dioxus::prelude::*;
 use dioxus_native_dom::MASKED_VALUE;
 #[cfg(unix)]
 use escher_driver::{ArgValue, Check, MASKED_STAND_IN, StepBudget, explore};
-use escher_driver::{Call, Outcome, Session, SessionError, serve_mcp};
+use escher_driver::{Call, Cause, Outcome, Session, SessionError, serve_mcp};
 
 mod fixtures;
 mod session_common;
@@ -151,13 +151,12 @@ fn the_graph_actions_and_layout_answers_hold_no_masked_value() {
             let line = answer(&mut session, call, at, index);
             assert!(holds_no_value(&line), "{at}: answer {index} holds no value");
         }
-        let upload_drag = match session.run(&drag_to(SECRET, UPLOAD)) {
-            Ok(outcome) => outcome.to_json(),
-            Err(refusal) => refusal.to_json(),
+        let Err(refusal) = session.run(&drag_to(SECRET, UPLOAD)) else {
+            panic!("{at}: drag naming file input is refused pre-flight");
         };
         assert!(
-            holds_no_value(&upload_drag),
-            "{at}: drag naming file input holds no value"
+            refusal.cause() == Cause::Disabled && holds_no_value(&refusal.to_json()),
+            "{at}: drag naming file input refuses disabled and holds no value"
         );
     }
 }
@@ -324,13 +323,9 @@ fn over_mcp_the_file_inputs_value_reads_the_mask() {
                 "{at}: mcp call {index} is accepted"
             );
         }
-        // Under workspace feature unification (`blitz-dom/file-input` on), `<input type="file">`
-        // renders its inner button and accepts the drag; with `file-input` off, pre-flight
-        // refuses it. Either reply must hold neither the typed sentinel nor the file path.
         assert!(
-            replies[9].ends_with(r#""isError":false}}"#)
-                || replies[9].ends_with(r#""isError":true}}"#),
-            "{at}: mcp drag naming file input answers a tool result"
+            replies[9].ends_with(r#""isError":true}}"#),
+            "{at}: mcp drag naming file input is refused in both feature modes"
         );
         for (index, reply) in replies[3..7].iter().enumerate() {
             assert!(
@@ -342,6 +337,83 @@ fn over_mcp_the_file_inputs_value_reads_the_mask() {
         assert!(
             reads_the_mask(&screen, UPLOAD, at) && reads_the_mask(&screen, SECRET, at),
             "{at}: the snapshot reads both inputs' values as the mask"
+        );
+    }
+}
+
+/// Password input, file input holding [`UPLOAD_PATH`], and a button inside a container counting
+/// pointer events to verify pre-flight drag refusal dispatches zero events.
+fn masked_inputs_with_pointer_counts() -> Element {
+    let mut down = use_signal(|| 0u32);
+    let mut moved = use_signal(|| 0u32);
+    let mut up = use_signal(|| 0u32);
+    rsx! {
+        div {
+            id: "fx-root",
+            onpointerdown: move |_| down += 1,
+            onpointermove: move |_| moved += 1,
+            onpointerup: move |_| up += 1,
+            label { r#for: SECRET, "Passphrase" }
+            input { id: SECRET, r#type: "password" }
+            label { r#for: UPLOAD, "Attachment" }
+            input { id: UPLOAD, r#type: "file", value: UPLOAD_PATH }
+            button { id: "fx-btn", "Trigger" }
+            p { id: "fx-pointer-counts", "{down},{moved},{up}" }
+        }
+    }
+}
+
+#[test]
+fn drag_refuses_file_input_preflight_with_zero_events_in_both_modes() {
+    for incremental in [false, true] {
+        let at = mode_name(incremental);
+        let mut session = fixtures::hold(APP, masked_inputs_with_pointer_counts, incremental);
+        assert!(
+            session.run(&type_into(SECRET, SENTINEL)).is_ok(),
+            "{at}: typing sentinel into password input succeeds"
+        );
+        // Reset counts baseline after `type_into` (which clicks the password input).
+        let baseline_counts = session.harness().text_content("#fx-pointer-counts");
+        let before_screen = session.harness().doc.snapshot().to_text();
+
+        let calls = [
+            drag_to(SECRET, UPLOAD),
+            drag_by(UPLOAD, 10, 0),
+            drag_to(UPLOAD, SECRET),
+            drag_to("fx-btn", UPLOAD),
+        ];
+        for (index, call) in calls.iter().enumerate() {
+            let Err(refusal) = session.run(call) else {
+                panic!("{at}: drag call {index} naming file input is refused pre-flight");
+            };
+            assert!(
+                refusal.cause() == Cause::Disabled,
+                "{at}: drag call {index} refuses with Cause::Disabled"
+            );
+            let json = refusal.to_json();
+            assert!(
+                holds_no_value(&json),
+                "{at}: drag call {index} refusal holds no sentinel, path or filename"
+            );
+            assert!(
+                session.harness().text_content("#fx-pointer-counts") == baseline_counts,
+                "{at}: drag call {index} dispatches zero pointer events"
+            );
+            assert!(
+                session.harness().doc.snapshot().to_text() == before_screen,
+                "{at}: drag call {index} leaves snapshot unchanged"
+            );
+        }
+
+        let listed = session.actions();
+        let drag_cause = listed
+            .iter()
+            .find(|node| node.id == UPLOAD)
+            .and_then(|node| node.verbs.iter().find(|v| v.verb == "drag"))
+            .map(|v| v.cause);
+        assert!(
+            drag_cause == Some(Some(Cause::Disabled)),
+            "{at}: actions() lists drag on file input with Cause::Disabled"
         );
     }
 }

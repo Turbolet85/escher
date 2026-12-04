@@ -47,8 +47,8 @@ use seven_guis::stand::{self, LeanTask};
 mod common;
 mod fixtures;
 use common::{
-    CELLS_TAB_ORDER, CIRCLE_DRAWER_TAB_ORDER, ENABLED_TAB_ORDER, LOAD_TAB_ORDER, ORDER_TAB_ORDER,
-    boot, controls, editor_text, focused, node, tab_order,
+    CELLS_TAB_ORDER, CIRCLE_DRAWER_TAB_ORDER, ENABLED_TAB_ORDER, LOAD_TAB_ORDER,
+    NODE_GRAPH_TAB_ORDER, ORDER_TAB_ORDER, boot, controls, editor_text, focused, node, tab_order,
 };
 
 /// Each stand button in the four Tab sequences, and whether a click on it changes the screen
@@ -240,6 +240,166 @@ fn circle_drawer_walks_its_stated_sequence_and_holds_the_canvas_across_an_arrow(
                 .is_some_and(|circle| circle.state.selected == Some(true)),
             "{mode}: the arrow selects the circle"
         );
+    }
+}
+
+#[test]
+fn circle_drawer_dialog_close_restores_focus_to_canvas() {
+    for incremental in [false, true] {
+        let mode = format!("incremental={incremental}");
+        for (pass, (key_name, close_key)) in activation_keys().into_iter().enumerate() {
+            let mut harness = stand::boot_circle_drawer(stand::options(incremental));
+            let origin = {
+                let snap = harness.doc.snapshot();
+                let canvas = node(&snap, "circle-canvas");
+                (canvas.bounds.x + 2.0, canvas.bounds.y + 2.0)
+            };
+            harness.click_at((origin.0 + 100.0) as f32, (origin.1 + 100.0) as f32);
+            assert!(
+                harness.settle().is_ok(),
+                "{mode}: pass {pass}: first click settles"
+            );
+            harness.click_at((origin.0 + 300.0) as f32, (origin.1 + 100.0) as f32);
+            assert!(
+                harness.settle().is_ok(),
+                "{mode}: pass {pass}: second click settles"
+            );
+            assert!(
+                holder(&harness) == ["circle-canvas"],
+                "{mode}: pass {pass}: the canvas holds focus after adding two circles"
+            );
+
+            harness.press(Key::Named(NamedKey::ArrowRight));
+            assert!(
+                holder(&harness) == ["circle-canvas"]
+                    && node(&harness.doc.snapshot(), "circle-canvas///c1")
+                        .state
+                        .selected
+                        == Some(true),
+                "{mode}: pass {pass}: arrow selects the first circle while keeping canvas focus"
+            );
+
+            harness.press(Key::Named(NamedKey::Enter));
+            assert!(
+                harness.query("#circle-diameter").is_some()
+                    && harness.query("#circle-close").is_some(),
+                "{mode}: pass {pass}: Enter opens the diameter dialog"
+            );
+
+            harness.press(Key::Named(NamedKey::Tab));
+            assert!(
+                holder(&harness) == ["circle-diameter"],
+                "{mode}: pass {pass}: Tab reaches the diameter slider"
+            );
+            let before_val = node(&harness.doc.snapshot(), "circle-diameter")
+                .state
+                .value
+                .clone();
+            let before_name = node(&harness.doc.snapshot(), "circle-canvas///c1")
+                .name
+                .clone();
+            harness.press(Key::Named(NamedKey::ArrowRight));
+            let after_snap = harness.doc.snapshot();
+            assert!(
+                node(&after_snap, "circle-diameter").state.value != before_val
+                    && node(&after_snap, "circle-canvas///c1").name != before_name,
+                "{mode}: pass {pass}: ArrowRight on the slider updates the diameter"
+            );
+
+            harness.press(Key::Named(NamedKey::Tab));
+            assert!(
+                holder(&harness) == ["circle-close"],
+                "{mode}: pass {pass}: Tab reaches the dialog close button"
+            );
+
+            harness.press(close_key);
+            assert!(
+                harness.query("#circle-diameter").is_none()
+                    && harness.query("#circle-close").is_none(),
+                "{mode}: pass {pass}, {key_name}: closing unmounts the dialog"
+            );
+            assert!(
+                holder(&harness) == ["circle-canvas"],
+                "{mode}: pass {pass}, {key_name}: closing restores focus immediately to the canvas"
+            );
+
+            harness.press(Key::Named(NamedKey::ArrowRight));
+            assert!(
+                holder(&harness) == ["circle-canvas"],
+                "{mode}: pass {pass}, {key_name}: canvas holds focus across the subsequent arrow"
+            );
+            let final_snap = harness.doc.snapshot();
+            assert!(
+                node(&final_snap, "circle-canvas///c2").state.selected == Some(true)
+                    && node(&final_snap, "circle-canvas///c1").state.selected == Some(false),
+                "{mode}: pass {pass}, {key_name}: ArrowRight selects the second circle with no re-click"
+            );
+        }
+    }
+}
+
+#[test]
+fn node_graph_walks_its_stated_sequence_and_buttons_activate() {
+    const TOOLBAR_DIRECT: [&str; 4] = [
+        "ng-select-next",
+        "ng-wire-toggle",
+        "ng-zoom-in",
+        "ng-zoom-out",
+    ];
+    for incremental in [false, true] {
+        let mode = format!("incremental={incremental}");
+        let mut harness = stand::boot_node_graph(stand::options(incremental));
+        assert_walk(&mut harness, &NODE_GRAPH_TAB_ORDER, &mode);
+
+        for (index, id) in TOOLBAR_DIRECT.into_iter().enumerate() {
+            for (key_name, key) in activation_keys() {
+                let mut by_key = stand::boot_node_graph(stand::options(incremental));
+                tab_until(&mut by_key, id, NODE_GRAPH_TAB_ORDER.len(), &mode);
+                by_key.press(key);
+                let keyed = text(&by_key);
+
+                let mut by_click = stand::boot_node_graph(stand::options(incremental));
+                tab_until(&mut by_click, id, NODE_GRAPH_TAB_ORDER.len(), &mode);
+                let focus_only = text(&by_click);
+                by_click.click(&format!("#{id}"));
+                let clicked = text(&by_click);
+
+                assert!(
+                    clicked != focus_only,
+                    "{mode}: row {index}: click changes the screen beyond focus"
+                );
+                assert!(
+                    keyed == clicked,
+                    "{mode}: row {index}, {key_name}: key activation reads as its click"
+                );
+            }
+        }
+
+        for (key_name, key) in activation_keys() {
+            let mut by_key = stand::boot_node_graph(stand::options(incremental));
+            by_key.click("#ng-zoom-in");
+            by_key.click("#ng-select-next");
+            tab_until(&mut by_key, "ng-reset", NODE_GRAPH_TAB_ORDER.len(), &mode);
+            by_key.press(key);
+            let keyed = text(&by_key);
+
+            let mut by_click = stand::boot_node_graph(stand::options(incremental));
+            by_click.click("#ng-zoom-in");
+            by_click.click("#ng-select-next");
+            tab_until(&mut by_click, "ng-reset", NODE_GRAPH_TAB_ORDER.len(), &mode);
+            let focus_only = text(&by_click);
+            by_click.click("#ng-reset");
+            let clicked = text(&by_click);
+
+            assert!(
+                clicked != focus_only,
+                "{mode}: reset: click changes the screen beyond focus"
+            );
+            assert!(
+                keyed == clicked,
+                "{mode}: reset, {key_name}: key activation reads as its click"
+            );
+        }
     }
 }
 

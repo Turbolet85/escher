@@ -760,6 +760,8 @@ pub(crate) struct Target {
     holds_value: bool,
     /// Whether the element is a masked control ([`is_masked_input`]).
     masked: bool,
+    /// Whether the element is an `<input type="file">` control.
+    file_input: bool,
     /// Whether the element is a `select` ([`is_select`]), which a click would open or whose
     /// centre lies on one of its rows.
     select: bool,
@@ -793,6 +795,11 @@ impl Target {
     /// Whether this target was resolved from a virtual node id.
     pub(crate) fn is_virtual(&self) -> bool {
         self.virtual_id.is_some()
+    }
+
+    /// Whether the element is an `<input type="file">` control.
+    pub(crate) fn is_file_input(&self) -> bool {
+        self.file_input
     }
 }
 
@@ -853,6 +860,14 @@ pub(crate) fn target_of(
     let doc = harness.base();
     let element = doc.get_node(node)?.element_data();
     let masked = element.is_some_and(is_masked_input);
+    let file_input = element.is_some_and(|el| {
+        &*el.name.local == "input"
+            && el
+                .attrs
+                .iter()
+                .find(|attr| *attr.name.local == *"type")
+                .is_some_and(|attr| attr.value.eq_ignore_ascii_case("file"))
+    });
     let select = element.is_some_and(is_select);
     let bounds = listed.bounds;
     Some(Target {
@@ -860,6 +875,7 @@ pub(crate) fn target_of(
         enabled: listed.state.enabled,
         holds_value: listed.state.value.is_some(),
         masked,
+        file_input,
         select,
         centre: (
             bounds.x + bounds.width / 2.0,
@@ -964,8 +980,12 @@ pub(crate) fn check_target(
     target: &Target,
 ) -> Result<Cleared, Refusal> {
     match command {
-        Command::Click { .. } | Command::Type { .. } | Command::Drag { .. } => {
+        Command::Click { .. } | Command::Type { .. } => {
             let (x, y) = action_point(harness, target)?;
+            Ok(Cleared::Point(x, y))
+        }
+        Command::Drag { .. } => {
+            let (x, y) = crate::drag::check_target(harness, target)?;
             Ok(Cleared::Point(x, y))
         }
         Command::Screenshot { id: Some(_) } => {

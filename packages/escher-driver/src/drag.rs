@@ -35,11 +35,11 @@ pub(crate) fn run(
     record(seen, &before);
 
     let src = resolve_target(src, src_seen)?;
-    let from = action_point(harness, &src)?;
+    let from = check_target(harness, &src)?;
     let to = match destination {
         DragDestination::To(_) => {
             let dst = resolve_target(dst, dst_seen)?;
-            action_point(harness, &dst)?
+            check_target(harness, &dst)?
         }
         DragDestination::Offset { dx, dy } => offset_point(harness, &src, *dx, *dy)?,
     };
@@ -47,6 +47,19 @@ pub(crate) fn run(
     Ok(acted(harness, seen, span, before, |harness| {
         harness.drag(from, to, steps)
     }))
+}
+
+/// Verifies `target` can take a `drag` and returns its page-coordinate centre: refuses
+/// `<input type="file">` pre-flight as [`Cause::Disabled`] regardless of feature flags, then
+/// delegates to [`action_point`].
+pub(crate) fn check_target(
+    harness: &Harness<DioxusDocument>,
+    target: &Target,
+) -> Result<(f32, f32), Refusal> {
+    if target.is_file_input() {
+        return Err(Refusal::new(Cause::Disabled));
+    }
+    action_point(harness, target)
 }
 
 /// The clip region a virtual target is checked against by `in_view`: an open select list's

@@ -10,12 +10,15 @@
 //! case only.
 
 use accesskit::Role;
+use blitz_dom::Document;
 use dioxus::prelude::*;
 use dioxus_native_dom::CustomWidgetAttr;
 use escher_driver::{CanvasCommand, Defect, PathStep, Reason, Session};
 use seven_guis::stand;
 
+mod common;
 mod session_common;
+use common::NODE_GRAPH_TAB_ORDER;
 use session_common::{
     act, canvas_full, click, drag_by, drag_to, focused, graph, graphed, lint, linted,
     mcp_result_text, press, snapshot,
@@ -38,16 +41,6 @@ const PORT_IDS: [&str; 7] = [
     "ng-canvas///port-merge-in-b",
     "ng-canvas///port-merge-out",
     "ng-canvas///port-out-in",
-];
-
-const FOCUS_ORDER: [&str; 7] = [
-    "back-btn",
-    "ng-select-next",
-    "ng-wire-toggle",
-    "ng-zoom-in",
-    "ng-zoom-out",
-    "ng-reset",
-    "ng-canvas",
 ];
 
 fn hold_node_graph(incremental: bool) -> Session {
@@ -379,7 +372,7 @@ fn node_graph_keyboard_path_and_focus_agreement() {
         let mut session = hold_node_graph(incremental);
 
         // Pin exact deterministic DOM focus order: #back-btn -> toolbar buttons -> #ng-canvas.
-        for (step, expected_id) in FOCUS_ORDER.iter().enumerate() {
+        for (step, expected_id) in NODE_GRAPH_TAB_ORDER.iter().enumerate() {
             assert!(
                 act(&mut session, &press("tab", false)).is_some_and(|a| a.settled),
                 "{mode}: tab step {step} settles"
@@ -606,6 +599,119 @@ fn node_graph_keyboard_path_and_focus_agreement() {
             close(src_reset.0, src0.0) && close(src_reset.1, src0.1),
             "{mode}: keyboard reset restores initial node bounds"
         );
+    }
+}
+
+#[test]
+fn node_graph_canvas_controls_and_virtual_nodes_carry_names_and_roles() {
+    const BUTTON_IDS: [&str; 6] = [
+        "back-btn",
+        "ng-select-next",
+        "ng-wire-toggle",
+        "ng-zoom-in",
+        "ng-zoom-out",
+        "ng-reset",
+    ];
+    const VIRTUAL_NODES: [(&str, &str, Option<bool>); 11] = [
+        ("ng-canvas///node-src", "Source node", Some(true)),
+        ("ng-canvas///node-filter", "Filter node", Some(false)),
+        ("ng-canvas///node-merge", "Merge node", Some(false)),
+        ("ng-canvas///node-out", "Output node", Some(false)),
+        ("ng-canvas///port-src-out", "Source output port", None),
+        ("ng-canvas///port-filter-in", "Filter input port", None),
+        ("ng-canvas///port-filter-out", "Filter output port", None),
+        ("ng-canvas///port-merge-in-a", "Merge input A port", None),
+        ("ng-canvas///port-merge-in-b", "Merge input B port", None),
+        ("ng-canvas///port-merge-out", "Merge output port", None),
+        ("ng-canvas///port-out-in", "Output input port", None),
+    ];
+
+    for incremental in [false, true] {
+        let mode = format!("incremental={incremental}");
+        let mut session = hold_node_graph(incremental);
+
+        {
+            let tree = session.harness().doc.accessibility_tree();
+            let nodes = common::by_id(&tree);
+            let snap = session.harness().doc.snapshot();
+
+            let (_, canvas_tree) = common::tree_node(&tree, CANVAS);
+            let canvas_snap = common::node(&snap, CANVAS);
+            assert!(
+                canvas_tree.role() == Role::Group
+                    && common::name(&nodes, canvas_tree) == "Node graph canvas"
+                    && canvas_snap.role == Role::Group
+                    && canvas_snap.name == "Node graph canvas",
+                "{mode}: canvas carries Role::Group and its name in tree and snapshot"
+            );
+
+            for (row, id) in BUTTON_IDS.into_iter().enumerate() {
+                let (_, btn_tree) = common::tree_node(&tree, id);
+                let tree_name = common::name(&nodes, btn_tree);
+                let btn_snap = common::node(&snap, id);
+                assert!(
+                    btn_tree.role() == Role::Button
+                        && btn_snap.role == Role::Button
+                        && !tree_name.is_empty()
+                        && tree_name == btn_snap.name,
+                    "{mode}: button {row} carries Role::Button and matching non-empty name"
+                );
+            }
+
+            let virtual_children: Vec<_> = canvas_tree
+                .children()
+                .iter()
+                .filter_map(|child_id| nodes.get(child_id).copied())
+                .filter(|n| n.author_id().is_some_and(|id| id.contains("///")))
+                .collect();
+            assert!(
+                virtual_children.len() == VIRTUAL_NODES.len(),
+                "{mode}: canvas declares all 11 virtual children in the accessibility tree"
+            );
+            for (row, (child, (expected_id, expected_name, expected_selected))) in
+                virtual_children.iter().zip(VIRTUAL_NODES).enumerate()
+            {
+                assert!(
+                    child.author_id() == Some(expected_id)
+                        && child.role() == Role::Button
+                        && child.label() == Some(expected_name)
+                        && child.is_selected() == expected_selected,
+                    "{mode}: virtual child {row} matches id, role, label and selected in tree"
+                );
+                let vsnap = common::node(&snap, expected_id);
+                assert!(
+                    vsnap.role == Role::Button
+                        && vsnap.name == expected_name
+                        && vsnap.state.selected == expected_selected,
+                    "{mode}: virtual child {row} matches role, name and selected in snapshot"
+                );
+            }
+        }
+
+        // Advance selection by keyboard End and verify selected updates in tree and snapshot.
+        for _ in 0..NODE_GRAPH_TAB_ORDER.len() {
+            assert!(
+                act(&mut session, &press("tab", false)).is_some_and(|a| a.settled),
+                "{mode}: tab to canvas settles"
+            );
+        }
+        assert!(
+            act(&mut session, &press("end", false)).is_some_and(|a| a.settled),
+            "{mode}: end key advances selection"
+        );
+        {
+            let tree = session.harness().doc.accessibility_tree();
+            let snap = session.harness().doc.snapshot();
+            let (_, src_tree) = common::tree_node(&tree, NODE_IDS[0]);
+            let (_, filter_tree) = common::tree_node(&tree, NODE_IDS[1]);
+            assert!(
+                src_tree.is_selected() == Some(false)
+                    && filter_tree.is_selected() == Some(true)
+                    && common::node(&snap, NODE_IDS[0]).state.selected == Some(false)
+                    && common::node(&snap, NODE_IDS[1]).state.selected == Some(true),
+                "{mode}: keyboard End updates selected in both tree and snapshot"
+            );
+        }
     }
 }
 

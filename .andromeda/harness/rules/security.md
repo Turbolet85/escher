@@ -17,7 +17,7 @@ Universal security rules for escher (always loaded — keep lean). Source: `.and
 ## Surfaces
 - No default build exposes a network API, port, or auth; only opt-in `devtools` binds a local CDP TCP server on `127.0.0.1:$BLITZ_CDP_PORT` (unauthenticated, no Origin check).
 - The sole default listener is the driver Unix-domain socket `session.sock` inside a caller-owned `0700` state dir (`0600` socket, rejecting group/other-open dirs).
-- Every driver call is validated up front by `escher_driver::validate` / `validate_session` against a closed 17-verb table before execution (`drag` adds bounded `ArgKind::Pixels` `-10_000..=10_000` and `ArgKind::Steps` `1..=100`, refuses `<input type="file">` pre-flight).
+- Driver calls validate up front against the closed 17-verb table (`escher_driver::validate`/`validate_session`; `drag` bounds `Pixels` ±10_000, `Steps` 1..=100, unconditionally refuses `<input type="file">` as `disabled` on `id`/`to` with `actions()` parity).
 - Virtual-node `{owner}///{key}` carries canvas nodes and overflowing open `<select>` `{select_id}///thumb` ("Scroll thumb", zero page text/PII, coverage canvas-only; non-finite and zero-track-play thumb drags panic-safe).
 - Cold-agent pipe crossings are strictly registered: one spawned model client wired solely to the driver's stdio MCP server (`mcp__escher`, no network port).
 
