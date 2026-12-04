@@ -12,7 +12,7 @@ _Extracted from architecture.md and project conventions by `/andromeda-setup-pro
 
 ## Andromeda workflow
 
-This project was adopted into the Andromeda pipeline (`/andromeda-adopt` at `0f60502e`); its masters describe the code as built. Upstream DioxusLabs/blitz `main` was last merged at `29a439e05` (merge commit `895a134f2`, 2026-11-24), the next sync's merge base, an upstream sync merging DioxusLabs/blitz main with two parents, every upstream commit left out named with its reason; Taffy is 0.16 from crates.io, the workspace taking no git source; Dioxus is held at 0.7.3, the Dioxus 0.8 move kept out of the upstream take.
+This project was adopted into the Andromeda pipeline (`/andromeda-adopt` at `0f60502e`); its masters describe the code as built. Upstream DioxusLabs/blitz `main` is merged through `e01e5250e` (2026-12-04; previous merge commit `1c220b58f` at `713a982dc`, 2026-12-02), the next sync's merge base, an upstream sync merging DioxusLabs/blitz main with two parents, every upstream commit left out named with its reason; Taffy is 0.16.1 from crates.io, the workspace taking no git source; Dioxus is held at 0.7.3 (keeping the Dioxus 0.8 move out of the upstream take) and Parley is held at 0.13 with MSRV at 1.91.0 (keeping upstream's Parley 0.14 upgrade, `packages/parley_web`, `packages/blitz-dom/src/text`, and `packages/blitz-paint/src/text` out of the workspace, as crates.io `boa_engine` 0.22.0 lacks ICU4X 2.4 and taking Parley 0.14 forces three git+ DioxusLabs/boa dependencies and Rust 1.96.0).
 
 **Initial planning (done):** adopt → architecture + 6 specialist plans → `/andromeda-route` (escher-0.1.0 working route) → `/andromeda-setup-project` (this ecosystem).
 

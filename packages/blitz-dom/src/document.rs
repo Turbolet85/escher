@@ -11,7 +11,7 @@ use crate::node::{
     ImageData, NodeFlags, RasterImageData, SelectListRow, SelectListView, SpecialElementData,
     Status, TextBrush, select, select_list,
 };
-use crate::scrolling::ScrollAnimationState;
+use crate::scrolling::{ScrollAnimationState, ScrollTarget};
 use crate::selection::TextSelection;
 use crate::stylo::{BlitzNode, UserAgentStylesheet, init_stylo_prefs};
 use crate::stylo::{DeviceChanges, make_device, make_media_data};
@@ -363,6 +363,9 @@ pub struct BaseDocument {
     pub(crate) scrollbar_activity: HashMap<NodeId, Duration>,
     /// Whether and what kind of scroll animation is currently in progress
     pub(crate) scroll_animation: ScrollAnimationState,
+    /// Scrollers which have moved and are awaiting a `scrollend` event. Includes scrolls
+    /// which have already ended but whose `scrollend` has not been queued yet.
+    pub(crate) active_scroll_nodes: Vec<ScrollTarget>,
     /// Events which have been generated but not yet dispatched. Drained by the
     /// [`EventDriver`](crate::EventDriver).
     pub(crate) pending_events: EventQueue,
@@ -635,6 +638,7 @@ impl BaseDocument {
             hovered_scrollbar: None,
             scrollbar_activity: HashMap::new(),
             scroll_animation: ScrollAnimationState::None,
+            active_scroll_nodes: Vec::new(),
             pending_events: EventQueue::default(),
             resize_observers: HashMap::new(),
             wheel_gesture: WheelGesture::default(),
@@ -3439,6 +3443,16 @@ impl BaseDocument {
         (pos, *self.nodes[node_id].unrounded_layout())
     }
 
+    /// The page scroll to take off a node's position to get client coordinates. Zero for a
+    /// box anchored to the viewport (see [`Node::is_viewport_anchored`]), which does not move
+    /// with the page.
+    fn client_scroll_offset(&self, node: &Node) -> crate::Point<f64> {
+        match node.is_viewport_anchored() {
+            true => crate::Point::ZERO,
+            false => self.viewport_scroll(),
+        }
+    }
+
     /// Computes the size and position of the `Node` relative to the viewport
     pub fn get_client_bounding_rect(&self, node_id: NodeId) -> Option<BoundingRect> {
         // Non-atomic inline elements have no layout box of their own: return
@@ -3450,23 +3464,24 @@ impl BaseDocument {
             return rects.reduce(BoundingRect::union);
         }
 
-        self.get_node(node_id)?;
+        let node = self.get_node(node_id)?;
         let (pos, layout) = self.physical_unrounded_geometry(node_id);
         let size = layout.size;
+        let scroll = self.client_scroll_offset(node);
 
         let border_box = kurbo::Rect::new(0.0, 0.0, size.width as f64, size.height as f64);
         if let Some(shown) = self.transformed_bounds(node_id, border_box) {
             return Some(BoundingRect {
-                x: snap_to_layout_unit(shown.x0 - self.viewport_scroll().x),
-                y: snap_to_layout_unit(shown.y0 - self.viewport_scroll().y),
+                x: snap_to_layout_unit(shown.x0 - scroll.x),
+                y: snap_to_layout_unit(shown.y0 - scroll.y),
                 width: snap_to_layout_unit(shown.width()),
                 height: snap_to_layout_unit(shown.height()),
             });
         }
 
         Some(BoundingRect {
-            x: snap_to_layout_unit(pos.x as f64 - self.viewport_scroll().x),
-            y: snap_to_layout_unit(pos.y as f64 - self.viewport_scroll().y),
+            x: snap_to_layout_unit(pos.x as f64 - scroll.x),
+            y: snap_to_layout_unit(pos.y as f64 - scroll.y),
             width: snap_to_layout_unit(size.width as f64),
             height: snap_to_layout_unit(size.height as f64),
         })
@@ -3482,7 +3497,7 @@ impl BaseDocument {
         node_id: NodeId,
         region: BoundingRect,
     ) -> Option<BoundingRect> {
-        self.get_node(node_id)?;
+        let node = self.get_node(node_id)?;
         let (pos, layout) = self.physical_unrounded_geometry(node_id);
         let left = f64::from(layout.border.left + layout.padding.left);
         let top = f64::from(layout.border.top + layout.padding.top);
@@ -3494,7 +3509,7 @@ impl BaseDocument {
             return None;
         }
 
-        let scroll = self.viewport_scroll();
+        let scroll = self.client_scroll_offset(node);
         let local = kurbo::Rect::new(x0, y0, x1, y1);
         if let Some(shown) = self.transformed_bounds(node_id, local) {
             if !(shown.x0.is_finite()
@@ -3573,9 +3588,9 @@ impl BaseDocument {
                 }
             }
 
-            if !is_target && node.containing_block().is_none() {
+            if !is_target && node.is_root_element() {
                 let next_id = chain[chain.len() - 2 - step];
-                if self.nodes[next_id].taffy_position() == taffy::Position::Fixed {
+                if self.nodes[next_id].position() == style::computed_values::position::T::Fixed {
                     let scroll = node.scroll_offset();
                     let viewport_scroll = self.viewport_scroll();
                     x -= scroll.x + viewport_scroll.x;
@@ -3670,7 +3685,7 @@ impl BaseDocument {
         // Fragment boxes are relative to the inline root's border box, and move with the
         // root's own scroll offset.
         let root_scroll = *inline_root.scroll_offset();
-        let viewport_scroll = self.viewport_scroll();
+        let scroll = self.client_scroll_offset(inline_root);
         fragments
             .map(|rect| {
                 let local = kurbo::Rect::new(
@@ -3681,8 +3696,8 @@ impl BaseDocument {
                 );
                 let shown = self.transformed_bounds(root_id, local)?;
                 Some(BoundingRect {
-                    x: snap_to_layout_unit(shown.x0 - viewport_scroll.x),
-                    y: snap_to_layout_unit(shown.y0 - viewport_scroll.y),
+                    x: snap_to_layout_unit(shown.x0 - scroll.x),
+                    y: snap_to_layout_unit(shown.y0 - scroll.y),
                     width: snap_to_layout_unit(shown.width()),
                     height: snap_to_layout_unit(shown.height()),
                 })
@@ -3723,13 +3738,13 @@ impl BaseDocument {
         // Union the per-line-box fragments into a single bounding box
         let bounds = rects.reduce(BoundingRect::union)?;
 
-        // Fragment rects are viewport-relative; convert to document-relative
-        let scroll = self.viewport_scroll();
-        let mut x = bounds.x + scroll.x;
-        let mut y = bounds.y + scroll.y;
-
         // Resolve the offsetParent from the inline root (the root itself if it is positioned)
         let inline_root = node.inline_root_ancestor()?;
+
+        // Fragment rects are viewport-relative; convert to document-relative
+        let scroll = self.client_scroll_offset(inline_root);
+        let mut x = bounds.x + scroll.x;
+        let mut y = bounds.y + scroll.y;
         let offset_parent = if inline_root.is_offset_parent() {
             Some(inline_root)
         } else {
@@ -3786,8 +3801,9 @@ impl BaseDocument {
         // root's own scroll offset.
         let (root_pos, _) = self.physical_unrounded_geometry(inline_root.id);
         let root_scroll = inline_root.scroll_offset();
-        let origin_x = root_pos.x as f64 - root_scroll.x - self.viewport_scroll().x;
-        let origin_y = root_pos.y as f64 - root_scroll.y - self.viewport_scroll().y;
+        let scroll = self.client_scroll_offset(inline_root);
+        let origin_x = root_pos.x as f64 - root_scroll.x - scroll.x;
+        let origin_y = root_pos.y as f64 - root_scroll.y - scroll.y;
 
         Some(fragments.map(move |rect| BoundingRect {
             x: snap_to_layout_unit(origin_x + rect.left as f64),
@@ -4025,19 +4041,22 @@ impl BaseDocument {
             let element_data = node.element_data()?;
             let inline_layout = element_data.inline_layout_data.as_ref()?;
 
-            if *end > inline_layout.text.len() {
+            let Some(text) = inline_layout.text.get(*start..*end) else {
+                continue;
+            };
+            let mut chars = text
+                .char_indices()
+                .filter(|&(i, _)| !inline_layout.is_inline_box_char(start + i))
+                .map(|(_, c)| c)
+                .peekable();
+            if chars.peek().is_none() {
                 continue;
             }
 
             if !result.is_empty() {
                 result.push(' ');
             }
-            let text = &inline_layout.text[*start..*end];
-            result.extend(
-                text.char_indices()
-                    .filter(|&(i, _)| !inline_layout.is_inline_box_char(start + i))
-                    .map(|(_, c)| c),
-            );
+            result.extend(chars);
         }
 
         if result.is_empty() {

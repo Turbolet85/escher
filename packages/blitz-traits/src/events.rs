@@ -177,6 +177,7 @@ pub enum DomEventKind {
     TouchCancel,
 
     Scroll,
+    ScrollEnd,
     Wheel,
     Resize,
 
@@ -237,6 +238,7 @@ impl FromStr for DomEventKind {
             "touchcancel" => Ok(Self::TouchCancel),
 
             "scroll" => Ok(Self::Scroll),
+            "scrollend" => Ok(Self::ScrollEnd),
             "wheel" => Ok(Self::Wheel),
             "resize" => Ok(Self::Resize),
 
@@ -294,6 +296,7 @@ pub enum DomEventData {
     TouchCancel(BlitzPointerEvent),
 
     Scroll(BlitzScrollEvent),
+    ScrollEnd(BlitzScrollEvent),
     Wheel(BlitzWheelEvent),
     Resize(BlitzResizeEvent),
 
@@ -359,6 +362,7 @@ impl DomEventData {
             Self::TouchCancel { .. } => "touchcancel",
 
             Self::Scroll { .. } => "scroll",
+            Self::ScrollEnd { .. } => "scrollend",
             Self::Wheel { .. } => "wheel",
             Self::Resize { .. } => "resize",
 
@@ -414,6 +418,7 @@ impl DomEventData {
             Self::TouchCancel { .. } => DomEventKind::TouchCancel,
 
             Self::Scroll { .. } => DomEventKind::Scroll,
+            Self::ScrollEnd { .. } => DomEventKind::ScrollEnd,
             Self::Wheel { .. } => DomEventKind::Wheel,
             Self::Resize { .. } => DomEventKind::Resize,
 
@@ -469,6 +474,7 @@ impl DomEventData {
             Self::TouchCancel { .. } => false,
 
             Self::Scroll { .. } => false,
+            Self::ScrollEnd { .. } => false,
             Self::Wheel { .. } => true,
             Self::Resize { .. } => false,
 
@@ -524,6 +530,7 @@ impl DomEventData {
             Self::TouchCancel { .. } => true,
 
             Self::Scroll { .. } => false,
+            Self::ScrollEnd { .. } => false,
             Self::Wheel { .. } => true,
             Self::Resize { .. } => false,
 

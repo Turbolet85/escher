@@ -34,7 +34,7 @@ escher's telemetry bootstrap (unpublished, no `[features]`): one process-global 
 - A new escher crate's log target is admitted only if it starts with `escher_`; `escher` alone, or another crate's name sharing letters with a prefix, is dropped.
 
 ## Entry points for modification
-- `src/lib.rs` (`init`, the identity, the filter) · `src/format.rs` (the formatter, the two target sets and the two field sets) · `src/panic.rs` (the chaining hook) · `Cargo.toml`
+- `src/lib.rs` (`init`, the identity, the filter) · `src/capture.rs` (the per-step scoped log and panic capture layer) · `src/format.rs` (the formatter, the two target sets and the two field sets) · `src/panic.rs` (the chaining hook) · `Cargo.toml`
 
 ## Testing this crate
 - `cargo test -p escher-telemetry` — inline unit tests (scrub decision branches, a bridged `log` record, the outside-target drop, the closed span's line, the identity macro).

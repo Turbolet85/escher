@@ -1,13 +1,13 @@
 # Coverage — escher-0.4.0
 
-verified 13/15 · deferred 0 · planned 2 · implemented 0 · unclaimed 2
+verified 14/15 · deferred 0 · planned 1 · implemented 0 · unclaimed 1
 
-## planned, unclaimed (2)
-- v040-02 · Upstream sync
+## planned, unclaimed (1)
 - v040-15 · Cold-agent run
 
-## verified (13)
+## verified (14)
 - v040-01 · Build directory held · 2026-11-19-build-directory-held
+- v040-02 · Upstream sync · 2026-12-04-upstream-sync-ahead-of-polish-and-ship
 - v040-03 · The version on the GitHub page · 2026-11-20-readme-s-0-3-0-closed
 - v040-04 · Select list and selection debts · 2026-11-20-select-list-and-selection-debts
 - v040-05 · Driver debts · 2026-11-20-driver-debts

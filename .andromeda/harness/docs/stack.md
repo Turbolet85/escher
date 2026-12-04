@@ -4,7 +4,7 @@ _Mirrors `doc:architecture` §Stack and Technologies. A convenience reference, r
 
 ## Languages & Runtimes
 - Rust Cargo workspace, resolver "2", edition 2024, `rust-version` 1.91.0 (CI guarantees latest stable; an MSRV job builds only). `debug_timer` and `wgpu_texture` are edition 2021.
-- Workspace version `0.3.0-beta.4`, license MIT OR Apache-2.0; in-repo engine crates pinned `=0.3.0-beta.4`, dioxus-native / dioxus-native-dom `0.7.0`.
+- Workspace version `0.3.0-beta.6`, license MIT OR Apache-2.0; in-repo engine crates pinned `=0.3.0-beta.6`, dioxus-native / dioxus-native-dom `0.7.0`.
 - Nix flake dev shell: rust-bin stable 1.91.0, in sync with `rust-version`, with rust-src, rust-analyzer, clippy; openssl, fontconfig (Linux), pkg-config, python3 (build-time codegen for stylo). 
 - Measured dev host (2026-10-05, Omarchy 4.0.4 / Arch): no flake; host stable rustc/cargo 1.99.0, no `rust-toolchain*` file; Arch fontconfig 2.18.3, openssl 3.6.4, pkgconf 3.0.7, python 3.14.7 stand in for CI's `libfontconfig1-dev` + python3.
 - WASM: wasm-bindgen 0.2, web-sys, tracing-wasm, console_error_panic_hook; examples built with Trunk.
@@ -12,10 +12,10 @@ _Mirrors `doc:architecture` §Stack and Technologies. A convenience reference, r
 ## Core Frameworks
 | Layer | Technology |
 |---|---|
-| CSS engine | Servo Stylo 0.24 (stylo, stylo_traits, stylo_atoms, stylo_static_prefs, stylo_dom); selectors 0.43.0; cssparser 0.38.0 |
+| CSS engine | Servo Stylo 0.25.0 (stylo, stylo_traits, stylo_atoms, stylo_static_prefs, stylo_dom); selectors 0.43.0; cssparser 0.38.0 |
 | HTML / XML parsing | html5ever 0.40.1, markup5ever 0.40.0, xml5ever 0.40.0 |
-| Layout | Taffy 0.16 (crates.io registry, no git source; std, flexbox, flexbox_balance, grid, block_layout, content_size, calc, detailed_layout_info) via `stylo_taffy` |
-| Text & fonts | Parley 0.13 (registry), skrifa 0.49 (since 2026-11-24-canvas-lint also escher-driver's reader of a glyph's outline bounds for the canvas lint, no package added), fontique; ICU4X 2.3 (icu_casemap, icu_locale_core, icu_properties, icu_segmenter) with writeable 0.6 — icu_casemap and writeable behind blitz-dom's default `text-transform-icu`; `wuff` for WOFF/WOFF2 |
+| Layout | Taffy 0.16.1 (crates.io registry, no git source; std, flexbox, flexbox_balance, grid, block_layout, content_size, calc, detailed_layout_info) via `stylo_taffy` |
+| Text & fonts | Parley 0.13 (registry; held at 0.13 with MSRV at 1.91.0, keeping upstream's Parley 0.14 upgrade, packages/parley_web, packages/blitz-dom/src/text and packages/blitz-paint/src/text out of the workspace because crates.io boa_engine 0.22.0 lacks ICU4X 2.4 and taking Parley 0.14 forces three git+ DioxusLabs/boa dependencies and Rust 1.96.0), skrifa 0.49 (since 2026-11-24-canvas-lint also escher-driver's reader of a glyph's outline bounds for the canvas lint, no package added), fontique; ICU4X 2.3 (icu_casemap, icu_locale_core, icu_properties, icu_segmenter) with writeable 0.6 — icu_casemap and writeable behind blitz-dom's default `text-transform-icu`; `wuff` for WOFF/WOFF2 |
 | Rendering | anyrender 0.15.0 + anyrender_vello / _vello_cpu / _vello_gpu / _skia / _svg / _serialize; wgpu 30 |
 | Graphics | color 0.3, peniko 0.6.0, kurbo 0.13.1, usvg 0.50.0, svgtypes 0.16.2, euclid 0.22, app_units 0.7.5 |
 | Windowing & input | winit `=0.31.0-beta.4`, raw-window-handle 0.6, clipboard text through winit, rfd 0.17.1, keyboard-types 0.8 (lock 0.8.3; Dioxus 0.7.3 carries its own 0.7, so two versions stand in the graph), cursor-icon 1 |

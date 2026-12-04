@@ -4,13 +4,13 @@ _Documented architectural traps from the architecture master `doc:architecture` 
 
 ## Coupled dependency pins
 **What breaks:** bumping one side of a coupled pin fails to build or mis-renders.
-**How to avoid:** markup5ever/html5ever/xml5ever must match stylo's `web_atoms`; skrifa must match parley (the renderer set may bring a second skrifa and read-fonts version beside it); svgtypes must match usvg; taffy is Taffy 0.16.0 from crates.io and parley a registry version (0.13), the manifest admitting no git source; winit is exact `=0.31.0-beta.4`. Bump the set together.
+**How to avoid:** markup5ever/html5ever/xml5ever must match stylo's `web_atoms`; skrifa must match parley (the renderer set may bring a second skrifa and read-fonts version beside it); svgtypes must match usvg; taffy is Taffy 0.16.1 from crates.io and parley a registry version (0.13) with MSRV held at 1.91.0, the manifest admitting no git source (Parley 0.14, packages/parley_web, packages/blitz-dom/src/text, and packages/blitz-paint/src/text stay held out because crates.io boa_engine 0.22.0 lacks ICU4X 2.4 and would force three git+ DioxusLabs/boa dependencies and Rust 1.96.0); winit is exact `=0.31.0-beta.4`. Bump the set together.
 **References:** arch §Established Decisions [Dependency pinning]
 
 ## `StyleThreading::Parallel` with two documents
 **What breaks:** no longer a panic — `Parallel` traversals are serialised process-wide by the static `PARALLEL_TRAVERSAL_LOCK` (its poison recovered, no panic path), so two documents resolving `Parallel` concurrently on Stylo's global pool no longer panic `already mutably borrowed` (blitz issue 430); the `Default` derive and the field doc both name `Sequential` the default. What still stands: `LAYOUT_CTX` is thread-local with a FIXME for multi-document use.
 **How to avoid:** no choice is needed for safety — the windowed `dioxus_native::launch`, the browser and the multi-document bench example build their documents `Parallel`, serialised by the lock, and no headless document (harness, stand or driver) sets `style_threading`, so it resolves `Sequential`, which bypasses Stylo's global pool.
-**References:** `packages/blitz-dom/src/config.rs`, `stylo.rs`, `resolve.rs`; arch [Style threading]
+**References:** `packages/blitz-dom/src/config.rs`, `stylo/traversal.rs`, `resolve.rs`; arch [Style threading]
 
 ## Stale `NodeId` indexing panics
 **What breaks:** `tree[id]` on a dropped node panics with "invalid SlotMap key used". Since 2026-10-13-upstream-sync-polish-and-ship (upstream #1185) a node the Dioxus bridge removes is dropped with its descendants and their `element_id_mapping` / `node_id_mapping` entries are cleared, so a re-render-removed node no longer resolves; until then the mappings were not cleared so dioxus-core could reuse detached nodes.
