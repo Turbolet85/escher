@@ -32,15 +32,128 @@ fn adjust_coords_for_subdocument(
     coords.client_y -= offset.y;
 }
 
-/// A custom widget's event frame: its content-box origin, the border-box origin `pos` past its
-/// left and top border and padding, in CSS px and untransformed, so a widget hears pointer
-/// coordinates in the frame it paints in.
+/// Mapping outcome for an event dispatched to a custom widget.
 #[cfg(feature = "custom-widget")]
-fn custom_widget_content_origin(node: &crate::Node, pos: Point<f32>) -> Point<f32> {
-    let layout = node.final_layout();
-    Point {
-        x: pos.x + layout.border.left + layout.padding.left,
-        y: pos.y + layout.border.top + layout.padding.top,
+enum WidgetEventMapping {
+    Forward(UiEvent),
+    NotForwarded,
+    /// A coordinate-bearing event whose target sits under a non-invertible transform
+    /// (e.g. `scale(0)`): suppress widget forwarding, focus, and click synthesis.
+    Suppressed,
+}
+
+/// Maps page-space `coords` into `target_node_id`'s content-box paint frame by
+/// inverse-transforming along the containing-block chain and subtracting border + padding.
+/// Returns `false` if the transform chain is non-invertible or non-finite.
+#[cfg(feature = "custom-widget")]
+fn map_widget_coords(
+    doc: &BaseDocument,
+    target_node_id: blitz_traits::node_id::NodeId,
+    coords: &mut PointerCoords,
+) -> bool {
+    let Some(local_border) = doc.map_page_point_to_local(
+        target_node_id,
+        Point {
+            x: coords.page_x,
+            y: coords.page_y,
+        },
+    ) else {
+        return false;
+    };
+    let layout = doc.nodes[target_node_id].final_layout();
+    let local_x = local_border.x - (layout.border.left + layout.padding.left);
+    let local_y = local_border.y - (layout.border.top + layout.padding.top);
+    coords.page_x = local_x;
+    coords.page_y = local_y;
+    coords.client_x = local_x;
+    coords.client_y = local_y;
+    true
+}
+
+#[cfg(feature = "custom-widget")]
+fn map_dom_event_to_widget_ui_event(
+    doc: &BaseDocument,
+    target_node_id: blitz_traits::node_id::NodeId,
+    data: &DomEventData,
+) -> WidgetEventMapping {
+    match data.clone() {
+        DomEventData::PointerMove(mut event) => {
+            if map_widget_coords(doc, target_node_id, &mut event.coords) {
+                WidgetEventMapping::Forward(UiEvent::PointerMove(event))
+            } else {
+                WidgetEventMapping::Suppressed
+            }
+        }
+        DomEventData::PointerDown(mut event) => {
+            if map_widget_coords(doc, target_node_id, &mut event.coords) {
+                WidgetEventMapping::Forward(UiEvent::PointerDown(event))
+            } else {
+                WidgetEventMapping::Suppressed
+            }
+        }
+        DomEventData::PointerUp(mut event) => {
+            if map_widget_coords(doc, target_node_id, &mut event.coords) {
+                WidgetEventMapping::Forward(UiEvent::PointerUp(event))
+            } else {
+                WidgetEventMapping::Suppressed
+            }
+        }
+        DomEventData::PointerCancel(mut event) => {
+            if map_widget_coords(doc, target_node_id, &mut event.coords) {
+                WidgetEventMapping::Forward(UiEvent::PointerCancel(event))
+            } else {
+                WidgetEventMapping::Suppressed
+            }
+        }
+        DomEventData::PointerLeave(mut event) => {
+            if map_widget_coords(doc, target_node_id, &mut event.coords) {
+                WidgetEventMapping::Forward(UiEvent::PointerLeave(event))
+            } else {
+                WidgetEventMapping::Suppressed
+            }
+        }
+        DomEventData::Wheel(mut event) => {
+            if map_widget_coords(doc, target_node_id, &mut event.coords) {
+                WidgetEventMapping::Forward(UiEvent::Wheel(event))
+            } else {
+                WidgetEventMapping::Suppressed
+            }
+        }
+        DomEventData::DragEnter(mut event) => {
+            if map_widget_coords(doc, target_node_id, &mut event.coords) {
+                WidgetEventMapping::NotForwarded
+            } else {
+                WidgetEventMapping::Suppressed
+            }
+        }
+        DomEventData::DragOver(mut event) => {
+            if map_widget_coords(doc, target_node_id, &mut event.coords) {
+                WidgetEventMapping::Forward(UiEvent::DragOver(event))
+            } else {
+                WidgetEventMapping::Suppressed
+            }
+        }
+        DomEventData::DragLeave(mut event) => {
+            if map_widget_coords(doc, target_node_id, &mut event.coords) {
+                WidgetEventMapping::Forward(UiEvent::DragLeave(event))
+            } else {
+                WidgetEventMapping::Suppressed
+            }
+        }
+        DomEventData::Drop(mut event) => {
+            if map_widget_coords(doc, target_node_id, &mut event.coords) {
+                WidgetEventMapping::Forward(UiEvent::Drop(event))
+            } else {
+                WidgetEventMapping::Suppressed
+            }
+        }
+        DomEventData::KeyDown(data) => WidgetEventMapping::Forward(UiEvent::KeyDown(data)),
+        DomEventData::KeyUp(data) => WidgetEventMapping::Forward(UiEvent::KeyUp(data)),
+        DomEventData::Ime(data) => WidgetEventMapping::Forward(UiEvent::Ime(data)),
+        DomEventData::AppleStandardKeybinding(data) => {
+            WidgetEventMapping::Forward(UiEvent::AppleStandardKeybinding(data))
+        }
+        _ => WidgetEventMapping::NotForwarded,
     }
 }
 
@@ -252,18 +365,23 @@ pub(crate) fn handle_dom_event(
 
     // Handle event forwarding for custom widget
     #[cfg(feature = "custom-widget")]
-    let content_origin = custom_widget_content_origin(node, pos);
-    #[cfg(feature = "custom-widget")]
-    if let Some(widget_data) = node
-        .element_data_mut()
-        .and_then(|el| el.custom_widget_data_mut())
+    if doc.nodes[target_node_id]
+        .element_data()
+        .and_then(|el| el.custom_widget_data())
+        .is_some()
     {
+        let mapped = map_dom_event_to_widget_ui_event(doc, target_node_id, &event.data);
+        if matches!(mapped, WidgetEventMapping::Suppressed) {
+            return;
+        }
+        let ui_event = match mapped {
+            WidgetEventMapping::Forward(ui_event) => Some(ui_event),
+            WidgetEventMapping::NotForwarded | WidgetEventMapping::Suppressed => None,
+        };
         let set_focus = matches!(
             &event.data,
             DomEventData::PointerDown(_) | DomEventData::PointerUp(_)
         );
-        let viewport_scroll = Point { x: 0.0, y: 0.0 };
-        let ui_event = map_dom_event_to_ui_event(event, content_origin, viewport_scroll);
 
         // A widget accepts a drop by setting the `dropEffect` of a `DragOver` event
         if let Some(UiEvent::DragOver(event)) = &ui_event {
@@ -272,7 +390,11 @@ pub(crate) fn handle_dom_event(
                 .set_drop_effect(BlitzDragOperation::None);
         }
 
-        if let Some(ui_event) = &ui_event {
+        if let Some(ui_event) = &ui_event
+            && let Some(widget_data) = doc.nodes[target_node_id]
+                .element_data_mut()
+                .and_then(|el| el.custom_widget_data_mut())
+        {
             widget_data.widget.handle_event(ui_event);
         }
 

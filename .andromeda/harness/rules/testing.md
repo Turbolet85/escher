@@ -33,3 +33,5 @@ Path-scoped rules for test files. Source: `.andromeda/test-plan.md` §2 §4 §5 
 
 ## Session Additions
 - Stand integration files named stand_*.rs are auto-discovered by test, stand-repeat, and agent-run.sh run stand; keep new stand tests out of ci-leg.sh's a11y leg unless testing WCAG/ARIA contracts (which requires lockstep STAND_REPEAT_NAMED and a11y count updates).
+- Keep SOCKET_DIR short (<= 8 bytes, e.g. "st-drag", "st-pz") in stand integration tests that open Unix sockets under std::env::temp_dir() so macOS runners stay within the 104-byte Unix sun_path limit.
+- Bare BaseDocument::new unit tests in blitz-dom load no UA stylesheet, so elements under CSS transforms or overflow must declare explicit display: block; or transforms will not apply to non-atomic inline boxes.

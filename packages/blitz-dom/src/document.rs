@@ -3472,6 +3472,129 @@ impl BaseDocument {
         })
     }
 
+    /// Computes the viewport-relative bounding rect of `region`, given in `node_id`'s
+    /// content-box frame in CSS px, mapped through every transform on `node_id`'s
+    /// containing-block chain (exact under translate and scale, axis-aligned bounding
+    /// box under rotation). Returns `None` if `node_id` is absent or any coordinate
+    /// is non-finite.
+    pub fn get_content_rect_client_bounding_rect(
+        &self,
+        node_id: NodeId,
+        region: BoundingRect,
+    ) -> Option<BoundingRect> {
+        self.get_node(node_id)?;
+        let (pos, layout) = self.physical_unrounded_geometry(node_id);
+        let left = f64::from(layout.border.left + layout.padding.left);
+        let top = f64::from(layout.border.top + layout.padding.top);
+        let x0 = left + region.x;
+        let y0 = top + region.y;
+        let x1 = x0 + region.width;
+        let y1 = y0 + region.height;
+        if !(x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite()) {
+            return None;
+        }
+
+        let scroll = self.viewport_scroll();
+        let local = kurbo::Rect::new(x0, y0, x1, y1);
+        if let Some(shown) = self.transformed_bounds(node_id, local) {
+            if !(shown.x0.is_finite()
+                && shown.y0.is_finite()
+                && shown.x1.is_finite()
+                && shown.y1.is_finite())
+            {
+                return None;
+            }
+            return Some(BoundingRect {
+                x: snap_to_layout_unit(shown.x0 - scroll.x),
+                y: snap_to_layout_unit(shown.y0 - scroll.y),
+                width: snap_to_layout_unit(shown.width()),
+                height: snap_to_layout_unit(shown.height()),
+            });
+        }
+
+        Some(BoundingRect {
+            x: snap_to_layout_unit(f64::from(pos.x) + x0 - scroll.x),
+            y: snap_to_layout_unit(f64::from(pos.y) + y0 - scroll.y),
+            width: snap_to_layout_unit(region.width),
+            height: snap_to_layout_unit(region.height),
+        })
+    }
+
+    /// Inverse-maps a document-space (`page`) point in CSS px along `node_id`'s
+    /// containing-block chain into `node_id`'s border-box local frame, mirroring
+    /// [`Node::hit_inner`]. Returns `None` if `node_id` is absent, any coordinate
+    /// is non-finite, or any transform on the chain is non-invertible (zero or
+    /// non-finite determinant).
+    #[cfg_attr(not(feature = "custom-widget"), allow(dead_code))]
+    pub(crate) fn map_page_point_to_local(
+        &self,
+        node_id: NodeId,
+        page: crate::util::Point<f32>,
+    ) -> Option<crate::util::Point<f32>> {
+        if !page.x.is_finite() || !page.y.is_finite() {
+            return None;
+        }
+        let mut chain = Vec::new();
+        let mut current = Some(node_id);
+        while let Some(id) = current {
+            let node = self.get_node(id)?;
+            chain.push(id);
+            current = node.containing_block();
+        }
+
+        let scale = self.viewport.scale_f64();
+        let mut x = f64::from(page.x);
+        let mut y = f64::from(page.y);
+
+        for (step, &id) in chain.iter().rev().enumerate() {
+            let node = &self.nodes[id];
+            let location = node.final_layout().location;
+            x -= f64::from(location.x);
+            y -= f64::from(location.y);
+
+            let is_target = step + 1 == chain.len();
+            if !is_target {
+                let scroll = node.scroll_offset();
+                x += scroll.x;
+                y += scroll.y;
+            }
+
+            if let Some(transform) = node.transform().as_deref() {
+                let determinant = transform.determinant();
+                if determinant == 0.0 || !determinant.is_finite() {
+                    return None;
+                }
+                let inverse = transform.inverse();
+                let local = inverse * kurbo::Point::new(x * scale, y * scale);
+                x = local.x / scale;
+                y = local.y / scale;
+                if !x.is_finite() || !y.is_finite() {
+                    return None;
+                }
+            }
+
+            if !is_target && node.containing_block().is_none() {
+                let next_id = chain[chain.len() - 2 - step];
+                if self.nodes[next_id].taffy_position() == taffy::Position::Fixed {
+                    let scroll = node.scroll_offset();
+                    let viewport_scroll = self.viewport_scroll();
+                    x -= scroll.x + viewport_scroll.x;
+                    y -= scroll.y + viewport_scroll.y;
+                }
+            }
+        }
+
+        let out = crate::util::Point {
+            x: x as f32,
+            y: y as f32,
+        };
+        if out.x.is_finite() && out.y.is_finite() {
+            Some(out)
+        } else {
+            None
+        }
+    }
+
     /// `rect`, given in `node_id`'s border-box frame in CSS px, mapped through the transform of
     /// `node_id` and of every box on its containing-block chain into document coordinates, as
     /// the hit and paint map them: the axis-aligned bounding box of the mapped corners. `None`
@@ -4964,5 +5087,268 @@ mod change_tracking_tests {
         doc.clear_changes();
         doc.clear_focus();
         assert!(doc.has_changes());
+    }
+}
+
+#[cfg(test)]
+mod transform_geometry_tests {
+    use super::*;
+    use crate::{Attribute, qual_name};
+    use blitz_traits::shell::ColorScheme;
+
+    fn style_attr(css: &str) -> Attribute {
+        Attribute {
+            name: qual_name!("style"),
+            value: css.to_string(),
+        }
+    }
+
+    fn build_nested_doc(outer_style: &str, inner_style: &str) -> (BaseDocument, NodeId, NodeId) {
+        let mut doc = BaseDocument::new(DocumentConfig {
+            viewport: Some(Viewport::new(800, 600, 1.0, ColorScheme::Light)),
+            ..Default::default()
+        });
+        let root_id = doc.root_node().id;
+        let mut mutator = doc.mutate();
+        let html = mutator.create_element(
+            qual_name!("html"),
+            vec![style_attr("display: block; margin: 0; padding: 0;")],
+        );
+        let body = mutator.create_element(
+            qual_name!("body"),
+            vec![style_attr("display: block; margin: 0; padding: 0;")],
+        );
+        let outer = mutator.create_element(
+            qual_name!("div"),
+            vec![style_attr(&format!("display: block; {outer_style}"))],
+        );
+        let inner = mutator.create_element(
+            qual_name!("div"),
+            vec![style_attr(&format!("display: block; {inner_style}"))],
+        );
+        mutator.append_children(outer, &[inner]);
+        mutator.append_children(body, &[outer]);
+        mutator.append_children(html, &[body]);
+        mutator.append_children(root_id, &[html]);
+        drop(mutator);
+        doc.resolve(0.0);
+        (doc, outer, inner)
+    }
+
+    fn assert_close(actual: f64, expected: f64, label: &str) {
+        assert!(
+            (actual - expected).abs() < 1e-3,
+            "{label}: expected {expected}, got {actual}"
+        );
+    }
+
+    #[test]
+    fn content_rect_and_inverse_point_untransformed() {
+        let (doc, _, inner) = build_nested_doc(
+            "position: relative; width: 400px; height: 300px;",
+            "position: absolute; left: 20px; top: 30px; box-sizing: content-box; \
+             width: 100px; height: 60px; padding: 10px; border: 5px solid black;",
+        );
+        let region = BoundingRect {
+            x: 12.0,
+            y: 8.0,
+            width: 30.0,
+            height: 20.0,
+        };
+        let rect = doc
+            .get_content_rect_client_bounding_rect(inner, region)
+            .expect("untransformed content rect resolves");
+        // border box at (20, 30), border+padding = (15, 15), content box at (35, 45)
+        assert_close(rect.x, 47.0, "x");
+        assert_close(rect.y, 53.0, "y");
+        assert_close(rect.width, 30.0, "width");
+        assert_close(rect.height, 20.0, "height");
+
+        let local = doc
+            .map_page_point_to_local(inner, crate::util::Point { x: 47.0, y: 53.0 })
+            .expect("untransformed point maps");
+        assert_close(f64::from(local.x), 27.0, "local.x");
+        assert_close(f64::from(local.y), 23.0, "local.y");
+    }
+
+    #[test]
+    fn content_rect_and_inverse_point_scrolled_ancestor() {
+        let (mut doc, outer, inner) = build_nested_doc(
+            "position: relative; overflow: auto; width: 200px; height: 100px;",
+            "margin-left: 10px; margin-top: 150px; box-sizing: content-box; \
+             width: 100px; height: 60px; padding: 6px; border: 4px solid black;",
+        );
+        doc.scroll_to(outer, 0.0, 80.0, crate::ScrollBehavior::Instant);
+        assert_close(doc.nodes[outer].scroll_offset().y, 80.0, "scroll_y");
+        let region = BoundingRect {
+            x: 5.0,
+            y: 10.0,
+            width: 20.0,
+            height: 15.0,
+        };
+        let rect = doc
+            .get_content_rect_client_bounding_rect(inner, region)
+            .expect("scrolled content rect resolves");
+        // border box at (10, 150 - 80 = 70), border+padding = (10, 10), content box at (20, 80)
+        assert_close(rect.x, 25.0, "scrolled x");
+        assert_close(rect.y, 90.0, "scrolled y");
+        assert_close(rect.width, 20.0, "scrolled width");
+        assert_close(rect.height, 15.0, "scrolled height");
+
+        let local = doc
+            .map_page_point_to_local(inner, crate::util::Point { x: 25.0, y: 90.0 })
+            .expect("scrolled point maps");
+        assert_close(f64::from(local.x), 15.0, "scrolled local.x");
+        assert_close(f64::from(local.y), 20.0, "scrolled local.y");
+    }
+
+    #[test]
+    fn content_rect_and_inverse_point_translate_and_scales() {
+        for scale in [0.5_f64, 2.0_f64] {
+            let outer_style = format!(
+                "position: relative; width: 400px; height: 300px; \
+                 transform-origin: 0 0; transform: translate(40px, 20px) scale({scale});"
+            );
+            let (doc, _, inner) = build_nested_doc(
+                &outer_style,
+                "position: absolute; left: 10px; top: 15px; box-sizing: content-box; \
+                 width: 100px; height: 60px; padding: 5px; border: 0;",
+            );
+            let region = BoundingRect {
+                x: 20.0,
+                y: 10.0,
+                width: 40.0,
+                height: 20.0,
+            };
+            let rect = doc
+                .get_content_rect_client_bounding_rect(inner, region)
+                .expect("scaled content rect resolves");
+            // In outer frame: (10+5+20, 15+5+10) = (35, 30), size (40, 20)
+            assert_close(rect.x, 40.0 + 35.0 * scale, "scaled x");
+            assert_close(rect.y, 20.0 + 30.0 * scale, "scaled y");
+            assert_close(rect.width, 40.0 * scale, "scaled width");
+            assert_close(rect.height, 20.0 * scale, "scaled height");
+
+            let local = doc
+                .map_page_point_to_local(
+                    inner,
+                    crate::util::Point {
+                        x: rect.x as f32,
+                        y: rect.y as f32,
+                    },
+                )
+                .expect("scaled point maps");
+            // Border-box local coords = padding (5, 5) + region origin (20, 10) = (25, 15)
+            assert_close(f64::from(local.x), 25.0, "scaled local.x");
+            assert_close(f64::from(local.y), 15.0, "scaled local.y");
+        }
+    }
+
+    #[test]
+    fn content_rect_and_inverse_point_rotated_90deg() {
+        let (doc, _, inner) = build_nested_doc(
+            "position: absolute; left: 200px; top: 100px; width: 200px; height: 200px; \
+             transform-origin: 0 0; transform: rotate(90deg);",
+            "position: absolute; left: 10px; top: 20px; box-sizing: content-box; \
+             width: 100px; height: 60px; padding: 4px; border: 0;",
+        );
+        let region = BoundingRect {
+            x: 10.0,
+            y: 6.0,
+            width: 30.0,
+            height: 20.0,
+        };
+        // In outer frame: x in [24, 54], y in [30, 50].
+        // 90deg CW around (0,0) + (200, 100): (x, y) -> (200 - y, 100 + x)
+        // AABB: x in [150, 170], y in [124, 154] => (150, 124, 20, 30)
+        let rect = doc
+            .get_content_rect_client_bounding_rect(inner, region)
+            .expect("rotated content rect resolves");
+        assert_close(rect.x, 150.0, "rotated x");
+        assert_close(rect.y, 124.0, "rotated y");
+        assert_close(rect.width, 20.0, "rotated width");
+        assert_close(rect.height, 30.0, "rotated height");
+
+        // Region center in outer frame is (39, 40) -> page (200 - 40, 100 + 39) = (160, 139)
+        let local = doc
+            .map_page_point_to_local(inner, crate::util::Point { x: 160.0, y: 139.0 })
+            .expect("rotated point maps");
+        // In inner border-box frame: (39 - 10, 40 - 20) = (29, 20)
+        assert_close(f64::from(local.x), 29.0, "rotated local.x");
+        assert_close(f64::from(local.y), 20.0, "rotated local.y");
+    }
+
+    #[test]
+    fn content_rect_and_inverse_point_nested_transforms() {
+        let (doc, _, inner) = build_nested_doc(
+            "position: absolute; left: 50px; top: 40px; width: 300px; height: 200px; \
+             transform-origin: 0 0; transform: translate(10px, 20px) scale(2);",
+            "position: absolute; left: 10px; top: 5px; box-sizing: content-box; \
+             width: 80px; height: 40px; padding: 2px; border: 0; \
+             transform-origin: 0 0; transform: translate(5px, 10px) scale(0.5);",
+        );
+        let region = BoundingRect {
+            x: 8.0,
+            y: 6.0,
+            width: 20.0,
+            height: 10.0,
+        };
+        // Inner border-box rect: x in [10, 30], y in [8, 18].
+        // Inner transform: scale(0.5) + (5, 10) -> x in [10, 20], y in [14, 19].
+        // Add inner location (10, 5) -> in outer frame: x in [20, 30], y in [19, 24].
+        // Outer transform: scale(2) + (10, 20) -> x in [50, 70], y in [58, 68].
+        // Add outer location (50, 40) -> page: x in [100, 120], y in [98, 108].
+        let rect = doc
+            .get_content_rect_client_bounding_rect(inner, region)
+            .expect("nested content rect resolves");
+        assert_close(rect.x, 100.0, "nested x");
+        assert_close(rect.y, 98.0, "nested y");
+        assert_close(rect.width, 20.0, "nested width");
+        assert_close(rect.height, 10.0, "nested height");
+
+        let local = doc
+            .map_page_point_to_local(inner, crate::util::Point { x: 110.0, y: 103.0 })
+            .expect("nested point maps");
+        // Center of inner border-box rect is (20, 13)
+        assert_close(f64::from(local.x), 20.0, "nested local.x");
+        assert_close(f64::from(local.y), 13.0, "nested local.y");
+    }
+
+    #[test]
+    fn non_invertible_scale_zero_returns_none_without_panic() {
+        let (doc, _, inner) = build_nested_doc(
+            "position: relative; width: 200px; height: 200px; \
+             transform-origin: 0 0; transform: scale(0);",
+            "width: 100px; height: 60px;",
+        );
+        let region = BoundingRect {
+            x: 10.0,
+            y: 10.0,
+            width: 20.0,
+            height: 20.0,
+        };
+        let rect = doc
+            .get_content_rect_client_bounding_rect(inner, region)
+            .expect("scale(0) still produces finite zero-size rect");
+        assert!(rect.x.is_finite() && rect.y.is_finite());
+        assert_close(rect.width, 0.0, "scale(0) width");
+        assert_close(rect.height, 0.0, "scale(0) height");
+
+        assert!(
+            doc.map_page_point_to_local(inner, crate::util::Point { x: 10.0, y: 10.0 })
+                .is_none(),
+            "scale(0) inverse returns None without panic"
+        );
+        assert!(
+            doc.map_page_point_to_local(
+                inner,
+                crate::util::Point {
+                    x: f32::NAN,
+                    y: 0.0
+                }
+            )
+            .is_none(),
+            "NaN input returns None without panic"
+        );
     }
 }

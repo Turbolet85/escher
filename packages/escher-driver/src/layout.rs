@@ -105,7 +105,28 @@ impl Session {
                 return Ok(select_list_thumb(id, owner, bounds, owner_bounds));
             }
             let canvas_reading = reason.map(|reason| explain(owner, reason, &stable_id));
-            return Ok(declared(id, owner, bounds, owner_bounds, canvas_reading));
+            let region = self
+                .harness
+                .doc
+                .virtual_nodes(node)
+                .ok()
+                .and_then(|vnodes| vnodes.nodes.into_iter().find(|vn| vn.id == id))
+                .map(|vn| vn.declaration.region);
+            let content_inset = self.harness.base().get_node(node).map(|canvas| {
+                let layout = canvas.final_layout();
+                (
+                    f64::from(layout.border.left + layout.padding.left),
+                    f64::from(layout.border.top + layout.padding.top),
+                )
+            });
+            return Ok(declared(
+                id,
+                owner,
+                bounds,
+                owner_bounds,
+                canvas_reading,
+                region.zip(content_inset),
+            ));
         }
         Ok(match reason {
             Some(reason) => explain(id, reason, &stable_id),
@@ -151,19 +172,40 @@ pub(crate) fn explain(
     }
 }
 
-/// The reading of a canvas's declared node `id`, standing at `bounds` inside the canvas
-/// `canvas`, which stands at `canvas_bounds` and reads `canvas_reading` where the engine gives
-/// it a reason: [`Placer::App`] in the canvas, at the node's offset from the canvas's border
-/// box, moved by the canvas's shifts, both causes [`SizeCause::Layout`]. The engine is never
-/// asked of the region itself.
+fn snap_layout_unit(value: f64) -> f64 {
+    (value * 64.0).round() / 64.0
+}
+
+/// The reading of a canvas's declared node `id`, standing at transformed snapshot `bounds`
+/// inside the canvas `canvas`, which stands at `canvas_bounds` and reads `canvas_reading`
+/// where the engine gives it a reason: [`Placer::App`] in the canvas, at the node's
+/// untransformed offset from the canvas's border box (when `declared_region` carries the
+/// taken declaration region and the canvas's border+padding inset), moved by the canvas's
+/// shifts, both causes [`SizeCause::Layout`].
 fn declared(
     id: &str,
     canvas: &str,
     bounds: Bounds,
     canvas_bounds: Bounds,
     canvas_reading: Option<LayoutExplanation>,
+    declared_region: Option<(BoundingRect, (f64, f64))>,
 ) -> LayoutExplanation {
-    let at = (bounds.x - canvas_bounds.x, bounds.y - canvas_bounds.y);
+    let (at, laid_size) = match declared_region {
+        Some((region, (left, top))) => (
+            (
+                snap_layout_unit(left + region.x),
+                snap_layout_unit(top + region.y),
+            ),
+            (
+                snap_layout_unit(region.width),
+                snap_layout_unit(region.height),
+            ),
+        ),
+        None => (
+            (bounds.x - canvas_bounds.x, bounds.y - canvas_bounds.y),
+            (bounds.width, bounds.height),
+        ),
+    };
     let mut reading = unexplained(id, bounds);
     reading.placed = Placement {
         placer: Placer::App {
@@ -173,14 +215,19 @@ fn declared(
         at,
         relative: None,
     };
+    reading.width.px = laid_size.0;
+    reading.height.px = laid_size.1;
     if let Some(canvas_reading) = canvas_reading {
         reading.laid_out = Bounds {
-            x: canvas_reading.laid_out.x + at.0,
-            y: canvas_reading.laid_out.y + at.1,
-            width: bounds.width,
-            height: bounds.height,
+            x: snap_layout_unit(canvas_reading.laid_out.x + at.0),
+            y: snap_layout_unit(canvas_reading.laid_out.y + at.1),
+            width: laid_size.0,
+            height: laid_size.1,
         };
         reading.shifts = canvas_reading.shifts;
+    } else {
+        reading.laid_out.width = laid_size.0;
+        reading.laid_out.height = laid_size.1;
     }
     reading
 }
@@ -194,14 +241,13 @@ fn select_list_thumb(
     bounds: Bounds,
     select_bounds: Bounds,
 ) -> LayoutExplanation {
-    let snap = |value: f64| (value * 64.0).round() / 64.0;
     let mut reading = unexplained(id, bounds);
     reading.placed = Placement {
         placer: Placer::Engine(PlacedBy::SelectList),
         container: Some(owner.to_string()),
         at: (
-            snap(bounds.x - select_bounds.x),
-            snap(bounds.y - select_bounds.y),
+            snap_layout_unit(bounds.x - select_bounds.x),
+            snap_layout_unit(bounds.y - select_bounds.y),
         ),
         relative: None,
     };

@@ -25,5 +25,6 @@ pub mod counter;
 pub mod crud;
 pub mod flight_booker;
 pub mod order;
+pub mod pan_zoom;
 pub mod temp_converter;
 pub mod timer;

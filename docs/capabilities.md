@@ -211,18 +211,21 @@ within the budget, asked no part, answers whole as before.
 The stable-id grammar reserves a fifth form for a virtual node, a target an owner element's own handler serves inside
 it: `{owner}///{key}` (`virtual_node_id`), a separator no other id can hold. A canvas's taken virtual nodes carry
 it: each enters the accessibility tree as a child of its canvas's node, with its declared role, name and disabled
-state, and the snapshot and its diff read it from there, its bounds its region moved by its canvas's content-box
-origin. `click` takes such an id and acts at its region's centre on its canvas, refused `disabled`, `off-screen`,
+state, and the snapshot and its diff read it from there, its bounds mapped from its canvas's content box through every
+transform on the canvas's containing-block chain (exact under translate and scale, axis-aligned bounding box under
+rotation). `click` and `drag` take such an id and act where it shows on its canvas, with widget pointer events
+inverse-transformed into the canvas's content-box frame, refused `disabled`, `off-screen`,
 `covered`, `not-found` or `stale` in the one order. The UI graph holds each, owned by its canvas with no handler
 or read of its own; `actions` lists each with its canvas as owner; `layout` takes its id and places it by `app`
-inside its canvas; handler coverage lists a node's `click` under its own id, owned by its canvas, wherever the
+inside its canvas (reporting transformed `bounds` alongside untransformed `laid_out`/`placed.at` and the canvas's
+`shifts`); handler coverage lists a node's `click` under its own id, owned by its canvas, wherever the
 canvas carries a `click` listener, exercised where a replayed accepted `click` named that id, the dispatch counting
 the canvas's listener under the canvas's id; and exploration acts on each as on every listed node. Each of these
-answers carries its id and no declared name. No walk writes the form. Circle Drawer's circles are the stand's
-virtual nodes. An overflowing open drop-down `select` list also exposes its scroll thumb as `{select}///thumb`
+answers carries its id and no declared name. No walk writes the form. Circle Drawer's circles and the pan/zoom stand
+surface's canvas nodes are the stand's virtual nodes. An overflowing open drop-down `select` list also exposes its scroll thumb as `{select}///thumb`
 (`ScrollBar`, fixed engine name `"Scroll thumb"`, `layout` placer `SelectList`, owned by the `select`, with no
 coverage `click` synthesis).
-Witnesses: `virtual_nodes_as_elements`, `virtual_nodes_in_every_read`, `stand_circle_nodes`, `stand_select_thumb_drag`.
+Witnesses: `virtual_nodes_as_elements`, `virtual_nodes_in_every_read`, `stand_circle_nodes`, `stand_select_thumb_drag`, `stand_pan_zoom`, `stand_canvas_pointer_frame`.
 
 Witnesses: `stand_graph`, `stand_non_lean_tasks` (the `clickable` count per task), `dioxus_runtime_probe`.
 
@@ -541,9 +544,14 @@ The driver's own refusal texts state three readings that are off:
   removes acts on it before the removal, which then leaves focus on the root element. Pinned by
   `dioxus_runtime_probe`. A task that wakes itself while it waits for such a handle is polled again inside the same
   render, so it spins there and the handle never comes; asserted by no check.
-- **A transformed canvas's virtual nodes.** A virtual node's bounds are its region moved by its canvas's content-box
-  origin, read from the canvas's client rect: exact under a translate, a rotated or scaled canvas read unrotated and
-  unscaled.
+- **Zoom by wheel or gesture has no driver verb.** The driver keeps its seventeen verbs and exposes no dedicated wheel
+  or pinch-gesture verb; agents pan via `drag` and zoom through accessible app controls and keyboard shortcuts, while
+  in-process wheel zoom (`Harness::wheel_at` -> `onwheel`) is pinned by `stand_pan_zoom`.
+- **A transformed canvas's virtual nodes under rotation.** A canvas virtual node's bounds map through every transform on
+  its canvas's containing-block chain: exact under translate and scale, axis-aligned bounding box under rotation, with
+  inverse-transformed content-box pointer coordinates forwarded to the widget (non-invertible `scale(0)` skipped
+  without panic or phantom click synthesis) and untransformed `laid_out`/`placed.at` alongside transformed `bounds` in
+  `layout`. Pinned by `stand_pan_zoom` and `stand_canvas_pointer_frame`.
 - **A declaration change reaches a windowed adapter late.** A change of what a canvas declares marks nothing, so a
   windowed platform adapter receives it only at the next redraw that finds the changed set non-empty; every driver
   reading is current, the snapshot building the tree on every read.

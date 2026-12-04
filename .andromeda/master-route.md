@@ -142,3 +142,4 @@
 2026-12-02-upstream-sync-ahead-of-drag-pan-and-zoom · complete · two-parent merge; left-out commits named with reasons; CI, a11y leg and audit green (v040-02) · → chk:2026-12-02-upstream-sync-ahead-of-drag-pan-and-zoom
 2026-12-02-the-drag-verb · complete · The drag verb — element, virtual node or offset; interpolated moves; settled and refused like every action; recorded, replayed, in actions; a widening fork (v040-12) · → chk:2026-12-02-the-drag-verb
 2026-12-02-select-list-thumb-dragged · complete · Select list thumb dragged — the list's thumb moved by `drag`, a long list scrolled by it (v040-12) · → chk:2026-12-02-select-list-thumb-dragged
+2026-12-03-pan-and-zoom · complete · Pan and zoom — transformed targets read, hit, acted on where shown; zoom a widening-fork verb or stated limit; speed budget at stated node count (v040-13) · → chk:2026-12-03-pan-and-zoom

@@ -3,7 +3,7 @@ use dioxus_native_dom::{
     SizeReason,
 };
 
-use super::{Placer, explain, unexplained};
+use super::{Placer, ShiftReading, declared, explain, unexplained};
 use crate::lint::Bounds;
 
 fn rect(x: f64, y: f64) -> BoundingRect {
@@ -135,4 +135,198 @@ fn the_reserved_app_placer_is_spelled_and_matched() {
     };
     assert_eq!(canvas, Some("board"));
     assert_ne!(placer, Placer::Engine(PlacedBy::Block));
+}
+
+fn transformed_canvas_reading(
+    laid_out: Bounds,
+    bounds: Bounds,
+    transform_holder: &str,
+) -> super::LayoutExplanation {
+    super::LayoutExplanation {
+        id: "pz-canvas".to_string(),
+        bounds,
+        laid_out,
+        placed: super::Placement {
+            placer: Placer::Engine(PlacedBy::Block),
+            container: Some("pz-world".to_string()),
+            at: (20.0, 260.0),
+            relative: None,
+        },
+        shifts: vec![ShiftReading {
+            by: ShiftBy::Transform,
+            holder: Some(transform_holder.to_string()),
+            dx: 0.0,
+            dy: 0.0,
+        }],
+        width: reason(laid_out.width, SizeCause::Style),
+        height: reason(laid_out.height, SizeCause::Style),
+    }
+}
+
+#[test]
+fn declared_virtual_node_on_translated_canvas_keeps_untransformed_laid_out_and_at() {
+    let canvas_laid = Bounds {
+        x: 20.0,
+        y: 260.0,
+        width: 240.0,
+        height: 140.0,
+    };
+    let canvas_shown = Bounds {
+        x: 70.0,
+        y: 290.0,
+        width: 240.0,
+        height: 140.0,
+    };
+    let region = BoundingRect {
+        x: 16.0,
+        y: 12.0,
+        width: 48.0,
+        height: 28.0,
+    };
+    let inset = (6.0, 4.0);
+    let shown = Bounds {
+        x: 92.0,
+        y: 306.0,
+        width: 48.0,
+        height: 28.0,
+    };
+    let reading = declared(
+        "pz-canvas///v0",
+        "pz-canvas",
+        shown,
+        canvas_shown,
+        Some(transformed_canvas_reading(
+            canvas_laid,
+            canvas_shown,
+            "pz-world",
+        )),
+        Some((region, inset)),
+    );
+    assert_eq!(reading.bounds, shown);
+    assert_eq!(reading.placed.at, (22.0, 16.0));
+    assert_eq!(
+        reading.laid_out,
+        Bounds {
+            x: 42.0,
+            y: 276.0,
+            width: 48.0,
+            height: 28.0,
+        }
+    );
+    assert_eq!(reading.width.px, 48.0);
+    assert_eq!(reading.height.px, 28.0);
+    assert_eq!(reading.shifts.len(), 1);
+    assert_eq!(reading.shifts[0].by, ShiftBy::Transform);
+}
+
+#[test]
+fn declared_virtual_node_on_scaled_canvas_separates_bounds_from_laid_out() {
+    let canvas_laid = Bounds {
+        x: 20.0,
+        y: 260.0,
+        width: 240.0,
+        height: 140.0,
+    };
+    let canvas_shown = Bounds {
+        x: 40.0,
+        y: 520.0,
+        width: 480.0,
+        height: 280.0,
+    };
+    let region = BoundingRect {
+        x: 16.0,
+        y: 12.0,
+        width: 48.0,
+        height: 28.0,
+    };
+    let inset = (6.0, 4.0);
+    // At scale(2), snapshot bounds double both offset and size.
+    let shown = Bounds {
+        x: 84.0,
+        y: 552.0,
+        width: 96.0,
+        height: 56.0,
+    };
+    let reading = declared(
+        "pz-canvas///v0",
+        "pz-canvas",
+        shown,
+        canvas_shown,
+        Some(transformed_canvas_reading(
+            canvas_laid,
+            canvas_shown,
+            "pz-world",
+        )),
+        Some((region, inset)),
+    );
+    assert_eq!(reading.bounds, shown);
+    assert_eq!(reading.placed.at, (22.0, 16.0));
+    assert_eq!(
+        reading.laid_out,
+        Bounds {
+            x: 42.0,
+            y: 276.0,
+            width: 48.0,
+            height: 28.0,
+        }
+    );
+    assert_eq!(reading.width.px, 48.0);
+    assert_eq!(reading.height.px, 28.0);
+    assert_eq!(reading.shifts[0].by, ShiftBy::Transform);
+}
+
+#[test]
+fn declared_virtual_node_on_rotated_canvas_keeps_unrotated_laid_out_and_size() {
+    let canvas_laid = Bounds {
+        x: 20.0,
+        y: 100.0,
+        width: 240.0,
+        height: 140.0,
+    };
+    let canvas_shown = Bounds {
+        x: 160.0,
+        y: 20.0,
+        width: 140.0,
+        height: 240.0,
+    };
+    let region = BoundingRect {
+        x: 10.0,
+        y: 20.0,
+        width: 50.0,
+        height: 24.0,
+    };
+    let inset = (4.0, 4.0);
+    // Under rotate(90deg), snapshot bounds swaps width and height.
+    let shown = Bounds {
+        x: 252.0,
+        y: 34.0,
+        width: 24.0,
+        height: 50.0,
+    };
+    let reading = declared(
+        "pz-canvas///v0",
+        "pz-canvas",
+        shown,
+        canvas_shown,
+        Some(transformed_canvas_reading(
+            canvas_laid,
+            canvas_shown,
+            "pz-world",
+        )),
+        Some((region, inset)),
+    );
+    assert_eq!(reading.bounds, shown);
+    assert_eq!(reading.placed.at, (14.0, 24.0));
+    assert_eq!(
+        reading.laid_out,
+        Bounds {
+            x: 34.0,
+            y: 124.0,
+            width: 50.0,
+            height: 24.0,
+        }
+    );
+    assert_eq!(reading.width.px, 50.0);
+    assert_eq!(reading.height.px, 24.0);
+    assert_eq!(reading.shifts[0].by, ShiftBy::Transform);
 }

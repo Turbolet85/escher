@@ -18,6 +18,7 @@ use escher_driver::{Fixture, FixtureStep, ReachError, Session, SessionError};
 
 use crate::app::{Task, TaskShell, task_in_shell};
 use crate::tasks::order::OrderPage;
+use crate::tasks::pan_zoom::{DEFAULT_NODE_COUNT, PanZoomPage};
 use crate::tasks::timer::TimerTicks;
 
 /// The four tasks the stand proves capabilities on.
@@ -275,6 +276,58 @@ fn circle_drawer_root() -> Element {
     task_in_shell(Task::CircleDrawer, EventHandler::new(|_| {}))
 }
 
+#[derive(Clone, PartialEq)]
+struct PanZoomRoot {
+    node_count: usize,
+    extra_work_per_node: usize,
+}
+
+fn pan_zoom_root(props: PanZoomRoot) -> Element {
+    rsx! {
+        TaskShell { title: "Pan and Zoom", on_back: EventHandler::new(|_| {}),
+            PanZoomPage {
+                node_count: props.node_count,
+                extra_work_per_node: props.extra_work_per_node,
+            }
+        }
+    }
+}
+
+/// Boot the pan and zoom surface in a fresh document, offline, with the default
+/// interactive positioned node count.
+pub fn boot_pan_zoom(options: HarnessOptions) -> Harness<DioxusDocument> {
+    boot_pan_zoom_with_work(DEFAULT_NODE_COUNT, 0, options)
+}
+
+/// Boot the pan and zoom surface in a fresh document, offline, with `node_count`
+/// positioned DOM nodes inside `#pz-world`.
+pub fn boot_pan_zoom_with_nodes(
+    node_count: usize,
+    options: HarnessOptions,
+) -> Harness<DioxusDocument> {
+    boot_pan_zoom_with_work(node_count, 0, options)
+}
+
+/// Boot the pan and zoom surface in a fresh document, offline, with `node_count`
+/// positioned DOM nodes and `extra_work_per_node` deterministic render-loop work
+/// iterations per node (used by the release-mode slowdown red-control check).
+pub fn boot_pan_zoom_with_work(
+    node_count: usize,
+    extra_work_per_node: usize,
+    options: HarnessOptions,
+) -> Harness<DioxusDocument> {
+    Harness::from_vdom(
+        VirtualDom::new_with_props(
+            pan_zoom_root,
+            PanZoomRoot {
+                node_count,
+                extra_work_per_node,
+            },
+        ),
+        options,
+    )
+}
+
 #[component]
 fn LoadPage() -> Element {
     let mut linked = use_signal(|| false);
@@ -479,6 +532,34 @@ mod tests {
             assert!(
                 harness.query("#circle-canvas").is_some(),
                 "incremental={incremental}: the drawing area is mounted"
+            );
+        }
+    }
+
+    #[test]
+    fn pan_zoom_boots_in_the_shell_with_default_and_200_nodes() {
+        for incremental in [false, true] {
+            let harness = boot_pan_zoom(options(incremental));
+            assert!(
+                harness.text_content("#task-title") == "Pan and Zoom",
+                "incremental={incremental}: the shell's title names the page"
+            );
+            assert!(
+                harness.query("#pz-viewport").is_some()
+                    && harness.query("#pz-world").is_some()
+                    && harness.query("#pz-canvas").is_some()
+                    && harness.query("#pz-node-0").is_some()
+                    && harness.query("#pz-node-5").is_some()
+                    && harness.query("#pz-node-6").is_none(),
+                "incremental={incremental}: default interactive pan/zoom controls are mounted"
+            );
+
+            let dense = boot_pan_zoom_with_nodes(200, options(incremental));
+            assert!(
+                dense.query("#pz-node-0").is_some()
+                    && dense.query("#pz-node-199").is_some()
+                    && dense.query("#pz-node-200").is_none(),
+                "incremental={incremental}: 200-node pan/zoom mounts all 200 positioned nodes"
             );
         }
     }

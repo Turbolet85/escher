@@ -111,26 +111,18 @@ impl DioxusDocument {
 
 #[cfg(feature = "accessibility")]
 impl DioxusDocument {
-    /// The page bounds of `region`, a taken node's region in the content box of `canvas`: the
-    /// canvas's bounding client rect moved by its left and top border and padding, then by the
-    /// region's origin, at the region's size. Exact under a translate; a rotated or scaled canvas
-    /// is read unrotated and unscaled. `None` where the canvas has no client rect.
+    /// The page bounds of `region`, a taken node's region in the content box of `canvas`,
+    /// mapped through every transform on `canvas`'s containing-block chain (exact under
+    /// translate and scale, axis-aligned bounding box under rotation). `None` where the
+    /// canvas is absent or any mapped coordinate is non-finite.
     pub(crate) fn page_bounds(
         &self,
         canvas: NodeId,
         region: &blitz_dom::BoundingRect,
     ) -> Option<blitz_dom::BoundingRect> {
-        let inner = self.inner.borrow();
-        let rect = inner.get_client_bounding_rect(canvas)?;
-        let layout = inner.get_node(canvas)?.final_layout();
-        let left = f64::from(layout.border.left + layout.padding.left);
-        let top = f64::from(layout.border.top + layout.padding.top);
-        Some(blitz_dom::BoundingRect {
-            x: rect.x + left + region.x,
-            y: rect.y + top + region.y,
-            width: region.width,
-            height: region.height,
-        })
+        self.inner
+            .borrow()
+            .get_content_rect_client_bounding_rect(canvas, *region)
     }
 
     /// Appends the synthetic scroll thumb virtual node (`{select_id}///thumb`, `Role::ScrollBar`,
@@ -454,5 +446,114 @@ mod tests {
             "the canvas is dropped"
         );
         assert_eq!(doc.virtual_nodes(canvas), Err(VirtualNodesUnread::NoCanvas));
+    }
+
+    #[cfg(feature = "accessibility")]
+    #[test]
+    fn page_bounds_maps_canvas_regions_through_transforms() {
+        use blitz_traits::shell::{ColorScheme, Viewport};
+
+        #[derive(Props, Clone, PartialEq)]
+        struct TransformProps {
+            wrapper_style: String,
+        }
+
+        fn transformed_canvas(props: TransformProps) -> Element {
+            let attr = use_hook(|| CustomWidgetAttr::new(Declaring));
+            rsx! {
+                div {
+                    style: "{props.wrapper_style}",
+                    object {
+                        id: "canvas",
+                        style: "position: absolute; left: 10px; top: 20px; box-sizing: content-box; \
+                                width: 100px; height: 60px; padding: 5px; border: 0;",
+                        "data": attr,
+                    }
+                }
+            }
+        }
+
+        let build_with = |wrapper_style: &str| {
+            let style = wrapper_style.to_string();
+            let mut doc = DioxusDocument::new(
+                VirtualDom::new_with_props(
+                    transformed_canvas,
+                    TransformProps {
+                        wrapper_style: style,
+                    },
+                ),
+                DocumentConfig {
+                    viewport: Some(Viewport::new(800, 600, 1.0, ColorScheme::Light)),
+                    ..Default::default()
+                },
+            );
+            doc.initial_build();
+            doc.inner.borrow_mut().resolve(0.0);
+            doc
+        };
+
+        let region = BoundingRect {
+            x: 10.0,
+            y: 10.0,
+            width: 20.0,
+            height: 20.0,
+        };
+        let assert_close = |actual: f64, expected: f64, label: &str| {
+            assert!(
+                (actual - expected).abs() < 1e-3,
+                "{label}: expected {expected}, got {actual}"
+            );
+        };
+
+        // In wrapper frame: canvas border-box at (10, 20), padding (5, 5), region at (10, 10)
+        // => wrapper-local region is x in [25, 45], y in [35, 55].
+        let translated = build_with(
+            "position: absolute; left: 0; top: 0; width: 300px; height: 200px; \
+             transform-origin: 0 0; transform: translate(30px, 15px);",
+        );
+        let rect = translated
+            .page_bounds(node(&translated, "canvas"), &region)
+            .expect("translated page_bounds resolves");
+        assert_close(rect.x, 55.0, "translate x");
+        assert_close(rect.y, 50.0, "translate y");
+        assert_close(rect.width, 20.0, "translate width");
+        assert_close(rect.height, 20.0, "translate height");
+
+        let scaled = build_with(
+            "position: absolute; left: 0; top: 0; width: 300px; height: 200px; \
+             transform-origin: 0 0; transform: scale(2);",
+        );
+        let rect = scaled
+            .page_bounds(node(&scaled, "canvas"), &region)
+            .expect("scaled page_bounds resolves");
+        assert_close(rect.x, 50.0, "scale x");
+        assert_close(rect.y, 70.0, "scale y");
+        assert_close(rect.width, 40.0, "scale width");
+        assert_close(rect.height, 40.0, "scale height");
+
+        let rotated = build_with(
+            "position: absolute; left: 200px; top: 100px; width: 300px; height: 200px; \
+             transform-origin: 0 0; transform: rotate(90deg);",
+        );
+        // 90deg CW around (0, 0) + (200, 100): (x, y) -> (200 - y, 100 + x)
+        // x in [25, 45], y in [35, 55] -> page x in [145, 165], y in [125, 145]
+        let rect = rotated
+            .page_bounds(node(&rotated, "canvas"), &region)
+            .expect("rotated page_bounds resolves");
+        assert_close(rect.x, 145.0, "rotate x");
+        assert_close(rect.y, 125.0, "rotate y");
+        assert_close(rect.width, 20.0, "rotate width");
+        assert_close(rect.height, 20.0, "rotate height");
+
+        let singular = build_with(
+            "position: absolute; left: 100px; top: 100px; width: 300px; height: 200px; \
+             transform-origin: 0 0; transform: scale(0);",
+        );
+        let rect = singular
+            .page_bounds(node(&singular, "canvas"), &region)
+            .expect("scale(0) page_bounds produces finite zero-size rect");
+        assert!(rect.x.is_finite() && rect.y.is_finite());
+        assert_close(rect.width, 0.0, "scale(0) width");
+        assert_close(rect.height, 0.0, "scale(0) height");
     }
 }

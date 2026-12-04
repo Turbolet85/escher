@@ -866,7 +866,7 @@ fn thumb_drag_round_trips_over_recording_and_mcp() {
 }
 
 #[cfg(unix)]
-const SOCKET_DIR: &str = "stand-select-thumb-drag-sock";
+const SOCKET_DIR: &str = "st-drag";
 
 #[cfg(unix)]
 #[test]
