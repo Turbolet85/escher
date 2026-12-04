@@ -2,9 +2,9 @@
 //! stderr at `RUST_LOG=trace`: no stable element id, no accessible name, no typed text and no
 //! image byte — while a hosted `snapshot`, `click`, `type`, two `screenshot`s, the whole
 //! screen and one element, a `lint`, a `snapshot` of part 1, a `graph`, an `actions`, a
-//! `layout` and a `canvas`, summary and full, run on it — and no component or registered state
-//! name the graph answered, no id the actions read listed, no key of the layout answer and no
-//! key or digest of the canvas answer; and each call it runs leaves
+//! `layout`, a `canvas` (summary and full), and `drag` (offset, `to`, and refused) run on it — and no component or registered state
+//! name the graph answered, no id the actions read listed, no key of the layout answer, no
+//! key or digest of the canvas answer, and no unknown refused target id; and each call it runs leaves
 //! exactly one command-span line there. Guards a measured leak: the sink printed records from
 //! third-party targets as written, which put every author key of the screen on stderr at
 //! `debug` and each row's name and each label's text at `trace`. The check reads the host as
@@ -13,7 +13,8 @@
 //! as a check (`--record`): its stderr then holds neither the recording directory's name nor
 //! any digest the check keeps, and its command-span lines are as many as without. The clients
 //! of a session `start --record` launched, each run at `RUST_LOG=trace` — `start`, a `type`, a
-//! `snapshot`, a `snapshot` of part 1, a `lint` and `stop` — write to their own stderr no id, no
+//! `snapshot`, a `snapshot` of part 1, a `lint`, `canvas` (summary and full), `drag` (offset and
+//! `to`), and `stop` — write to their own stderr no id, no
 //! name, no typed text, no recording directory's path and nothing the kept check holds; the
 //! host `start` spawns has its streams closed, so this reads the clients alone. And a host
 //! serving Cells, whose screen reads in parts, writes to stderr at `RUST_LOG=trace` none of part
@@ -96,11 +97,33 @@ fn a_recording_sessions_clients_log_nothing_of_it_at_trace() {
         dir: dir.clone(),
         pid: Some(pid),
     };
-    let calls: [&[&str]; 5] = [
+    let calls: [&[&str]; 9] = [
         &["type", "--id", "crud-name", "--text", SENTINEL],
         &["snapshot"],
         &["snapshot", "--part", "1"],
         &["lint"],
+        &["canvas", "--id", "crud-list"],
+        &["canvas", "--id", "crud-list", "--full"],
+        &[
+            "drag",
+            "--id",
+            "crud-list",
+            "--dx",
+            "10",
+            "--dy",
+            "10",
+            "--steps",
+            "3",
+        ],
+        &[
+            "drag",
+            "--id",
+            "crud-list",
+            "--to",
+            "crud-create",
+            "--steps",
+            "3",
+        ],
         &["stop"],
     ];
     let answers: Vec<String> = calls
@@ -119,6 +142,16 @@ fn a_recording_sessions_clients_log_nothing_of_it_at_trace() {
     assert!(
         answers[3].starts_with(r#"{"findings":["#),
         "the lint's answer holds its findings"
+    );
+    assert!(
+        answers[4].starts_with(r#"{"canvas":false,"#)
+            && answers[5].starts_with(r#"{"canvas":false,"#),
+        "the canvas answers hold their non-canvas reading"
+    );
+    assert!(
+        answers[6].starts_with(r#"{"settled":true,"#)
+            && answers[7].starts_with(r#"{"settled":true,"#),
+        "the drag answers settled"
     );
     assert!(!dir.exists(), "stop leaves no state directory");
 
@@ -676,80 +709,146 @@ fn host_flow(name: &str, record: bool) {
     assert_eq!(hello.pid, host.0.id(), "the binary itself answers");
     assert_eq!(hello.label, "crud");
 
-    // Twelve calls run on the host's own instance. Each answer is checked for what it must
-    // hold, so the absences read below are of things the host did handle.
+    // Fifteen calls run on the host's own instance (fourteen accepted, one refused). Each answer
+    // is checked for what it must hold, so the absences read below are of things the host did
+    // handle.
+    const NOBODY: &str = "host-log-names-no-element";
     let text = |value: &str| ArgValue::Text(value.to_string());
-    let calls = [
-        Call {
-            verb: "snapshot".to_string(),
-            args: Vec::new(),
-        },
-        Call {
-            verb: "click".to_string(),
-            args: vec![("id".to_string(), text("crud-create"))],
-        },
-        Call {
-            verb: "type".to_string(),
-            args: vec![
-                ("id".to_string(), text("crud-name")),
-                ("text".to_string(), text(SENTINEL)),
-            ],
-        },
-        Call {
-            verb: "screenshot".to_string(),
-            args: Vec::new(),
-        },
-        Call {
-            verb: "screenshot".to_string(),
-            args: vec![("id".to_string(), text("crud-list"))],
-        },
-        Call {
-            verb: "lint".to_string(),
-            args: Vec::new(),
-        },
-        Call {
-            verb: "snapshot".to_string(),
-            args: vec![("part".to_string(), ArgValue::Number(1))],
-        },
-        Call {
-            verb: "graph".to_string(),
-            args: Vec::new(),
-        },
-        Call {
-            verb: "actions".to_string(),
-            args: Vec::new(),
-        },
-        Call {
-            verb: "layout".to_string(),
-            args: vec![("id".to_string(), text("crud-list"))],
-        },
-        Call {
-            verb: "canvas".to_string(),
-            args: vec![("id".to_string(), text("crud-list"))],
-        },
-        Call {
-            verb: "canvas".to_string(),
-            args: vec![
-                ("id".to_string(), text("crud-list")),
-                ("full".to_string(), ArgValue::Flag(true)),
-            ],
-        },
-        Call {
-            verb: "drag".to_string(),
-            args: vec![
-                ("id".to_string(), text("crud-list")),
-                ("dx".to_string(), ArgValue::Number(10)),
-                ("dy".to_string(), ArgValue::Number(10)),
-                ("steps".to_string(), ArgValue::Number(3)),
-            ],
-        },
+    let calls: [(Call, bool); 15] = [
+        (
+            Call {
+                verb: "snapshot".to_string(),
+                args: Vec::new(),
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "click".to_string(),
+                args: vec![("id".to_string(), text("crud-create"))],
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "type".to_string(),
+                args: vec![
+                    ("id".to_string(), text("crud-name")),
+                    ("text".to_string(), text(SENTINEL)),
+                ],
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "screenshot".to_string(),
+                args: Vec::new(),
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "screenshot".to_string(),
+                args: vec![("id".to_string(), text("crud-list"))],
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "lint".to_string(),
+                args: Vec::new(),
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "snapshot".to_string(),
+                args: vec![("part".to_string(), ArgValue::Number(1))],
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "graph".to_string(),
+                args: Vec::new(),
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "actions".to_string(),
+                args: Vec::new(),
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "layout".to_string(),
+                args: vec![("id".to_string(), text("crud-list"))],
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "canvas".to_string(),
+                args: vec![("id".to_string(), text("crud-list"))],
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "canvas".to_string(),
+                args: vec![
+                    ("id".to_string(), text("crud-list")),
+                    ("full".to_string(), ArgValue::Flag(true)),
+                ],
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "drag".to_string(),
+                args: vec![
+                    ("id".to_string(), text("crud-list")),
+                    ("dx".to_string(), ArgValue::Number(10)),
+                    ("dy".to_string(), ArgValue::Number(10)),
+                    ("steps".to_string(), ArgValue::Number(3)),
+                ],
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "drag".to_string(),
+                args: vec![
+                    ("id".to_string(), text("crud-list")),
+                    ("to".to_string(), text("crud-create")),
+                    ("steps".to_string(), ArgValue::Number(3)),
+                ],
+            },
+            true,
+        ),
+        (
+            Call {
+                verb: "drag".to_string(),
+                args: vec![
+                    ("id".to_string(), text("crud-list")),
+                    ("to".to_string(), text(NOBODY)),
+                    ("steps".to_string(), ArgValue::Number(3)),
+                ],
+            },
+            false,
+        ),
     ];
     let answers: Vec<String> = calls
         .iter()
         .enumerate()
-        .map(|(sent, call_sent)| {
+        .map(|(sent, (call_sent, expected_accepted))| {
             let answer = call(&dir, call_sent).expect("the host answers the call");
-            assert!(answer.accepted, "call {sent} ran");
+            assert_eq!(
+                answer.accepted, *expected_accepted,
+                "call {sent} acceptance matched expectation"
+            );
             answer.json
         })
         .collect();
@@ -818,8 +917,9 @@ fn host_flow(name: &str, record: bool) {
         "the canvas answers hold their keys and the summary its digest"
     );
     assert!(
-        answers[12].starts_with(r#"{"settled":true,"#),
-        "the drag answer settled"
+        answers[12].starts_with(r#"{"settled":true,"#)
+            && answers[13].starts_with(r#"{"settled":true,"#),
+        "the drag answers settled"
     );
 
     stop(&dir).expect("the session stops");
@@ -871,6 +971,7 @@ fn host_flow(name: &str, record: bool) {
     let listed_found = found(&stderr, &listed);
     let canvas_found = found(&stderr, &canvased);
     let sentinels = stderr.matches(SENTINEL).count();
+    let nobodies = stderr.matches(NOBODY).count();
     let image_bytes = occurrences(&stderr, &images);
     let layout_keys: usize = LAYOUT_KEYS
         .iter()
@@ -887,11 +988,12 @@ fn host_flow(name: &str, record: bool) {
             && listed_found == 0
             && canvas_found == 0
             && sentinels == 0
+            && nobodies == 0
             && image_bytes == 0,
         "{ids_found} of {} id needles, {names_found} of {} name needles, {graph_found} of {} \
          graph needles, {listed_found} of {} actions needles, {canvas_found} of {} canvas \
-         needles, {sentinels} occurrences of the typed text and {image_bytes} of an image found \
-         in {lines} stderr lines",
+         needles, {sentinels} occurrences of the typed text, {nobodies} of the refused id and \
+         {image_bytes} of an image found in {lines} stderr lines",
         ids.len(),
         names.len(),
         graph.len(),

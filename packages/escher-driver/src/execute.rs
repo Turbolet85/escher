@@ -1243,7 +1243,7 @@ mod tests {
         assert_eq!(GRAPH_WHOLE_FRAME, 24);
         assert_eq!(GRAPH_PART_FRAME, 61);
         // No node: one part, the states alone.
-        assert_eq!(graph_parts(&[], 100), [0..0]);
+        assert_eq!(graph_parts(&[], 100), std::slice::from_ref(&(0..0)));
         // Nodes of 1,000 bytes: the first part holds the states' 1,000 bytes beside eight nodes.
         let nodes = [1000; 30];
         let cut = graph_parts(&nodes, 1000);
@@ -1271,7 +1271,7 @@ mod tests {
             r#"{"canvas":false,"text":"","fonts":[],"images":[]}"#.len()
         );
         assert_eq!(CANVAS_PART_FRAME, 86);
-        assert_eq!(canvas_parts(&[], 100), [0..0]);
+        assert_eq!(canvas_parts(&[], 100), std::slice::from_ref(&(0..0)));
         let lines = [450; 60];
         let cut = canvas_parts(&lines, 18);
         assert_eq!(cut.first(), Some(&(0..21)));

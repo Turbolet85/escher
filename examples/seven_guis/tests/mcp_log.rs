@@ -2,7 +2,8 @@
 //! tool call handled to stderr at `RUST_LOG=trace`: no stable element id, no accessible name, no
 //! typed text and no image byte — while a CRUD flow runs through it by tool calls, a `type`, two
 //! `screenshot`s, the whole screen and one element, a `lint`, a `snapshot` of part 1, a `graph`
-//! and an `actions` among them, a `layout` and a `canvas`, summary and full, nor any component or
+//! and an `actions` among them, a `layout`, a `canvas` (summary and full), and `drag` (offset,
+//! `to`, and refused), nor any component or
 //! registered state name the graph answered nor any id the actions read listed nor any key of the
 //! layout answer nor any key or digest of the canvas answer — and
 //! each tool call leaves exactly one `tool_call` line there, holding only its `tool` and its
@@ -183,9 +184,21 @@ fn mcp_flow(record: Option<&std::path::Path>) {
             true,
             false,
         ),
+        (
+            "drag",
+            r#"{"id":"crud-list","to":"crud-create","steps":3}"#.to_string(),
+            true,
+            false,
+        ),
+        (
+            "drag",
+            format!(r#"{{"id":"crud-list","to":"{NOBODY}","steps":3}}"#),
+            true,
+            true,
+        ),
         ("stop", "{}".to_string(), false, false),
     ];
-    assert_eq!(calls.len(), 16);
+    assert_eq!(calls.len(), 18);
     for (index, (name, arguments, _, is_error)) in calls.iter().enumerate() {
         let id = index as u32 + 2;
         speaker.send(tool_call(id, name, arguments).as_bytes());
@@ -275,6 +288,12 @@ fn mcp_flow(record: Option<&std::path::Path>) {
             && dump.contains(canvased[2].as_str()),
         "the canvas results hold their keys and the summary its digest"
     );
+    assert!(
+        string_at(&replies[15], "text").is_some_and(|text| text.starts_with(r#"{"settled":true,"#))
+            && string_at(&replies[16], "text")
+                .is_some_and(|text| text.starts_with(r#"{"settled":true,"#)),
+        "the accepted drag results settled"
+    );
 
     let spoke = speaker.close();
     assert_eq!(
@@ -344,7 +363,7 @@ fn mcp_flow(record: Option<&std::path::Path>) {
         .iter()
         .filter(|line| line.contains(" ending=\"refused\" "))
         .count();
-    assert_eq!(refused, 1, "{refused} tool_call lines read refused");
+    assert_eq!(refused, 2, "{refused} tool_call lines read refused");
 
     let instance_calls = calls.iter().filter(|(_, _, instance, _)| *instance).count();
     let commands = span_lines("command").len();

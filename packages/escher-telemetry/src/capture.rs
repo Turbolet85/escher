@@ -627,7 +627,8 @@ mod tests {
             tracing::warn!(target: "dioxus_core::scope_arena", value = "typed", seats = 4, "framework says");
             tracing::warn!(target: "blitz_dom::events::pointer", href = "http://[::1", node_id = 7, "engine says");
         });
-        let rows: [(Source, &str, &[(&str, &str)]); 3] = [
+        type CaptureRow<'a> = (Source, &'a str, &'a [(&'a str, &'a str)]);
+        let rows: [CaptureRow<'_>; 3] = [
             (
                 Source::App,
                 "booking rejected",

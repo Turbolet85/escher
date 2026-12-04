@@ -1,14 +1,16 @@
-//! The mask holds on the answers 0.3.0 added. A fixture page beside the stand holds a password
-//! input, typed a synthetic sentinel through the driver, and a file input holding a chosen
-//! path, booted with the stand's options in both layout modes. The `graph`, `actions` and
-//! `layout` answers, written as the driver writes them, hold neither the sentinel nor the path,
-//! while the snapshot reads both values as the mask. A session recorded through `type`,
-//! `snapshot`, `graph`, `actions` and `layout` steps keeps the `type` as the stand-in and holds
-//! neither in its check, which replays holding on a fresh session; every path an exploration
-//! keeps holds neither. Over MCP, in process, the snapshot reads the file input's value as the
-//! mask and the path nowhere. A `caused` item holds what its author wrote and stays outside the
-//! mask. A `canvas` answer, summary and full, on either input holds neither the sentinel nor
-//! the mask. A failure message names a layout mode and an index only.
+//! The mask holds on the answers 0.3.0 and 0.4.0 added. A fixture page beside the stand holds a
+//! password input, typed a synthetic sentinel through the driver, and a file input holding a
+//! chosen path, booted with the stand's options in both layout modes. The `graph`, `actions`,
+//! `layout`, `canvas` and `drag` answers, written as the driver writes them, hold neither the
+//! sentinel nor the path, while the snapshot reads both values as the mask. A session recorded
+//! through `type`, `snapshot`, `graph`, `actions`, `layout`, `canvas` (summary and full) and
+//! `drag` (offset and `to`) steps keeps the `type` as the stand-in and holds neither in its
+//! check, which replays holding on a fresh session; every path an exploration keeps holds
+//! neither. Over MCP, in process, the snapshot reads both inputs' values as the mask and
+//! `canvas` (summary and full) and `drag` (offset, `to` and file-input target) replies
+//! hold neither the sentinel nor the path. A `caused` item holds what its author wrote and stays
+//! outside the mask. A `canvas` answer, summary and full, on either input holds neither the
+//! sentinel nor the mask. A failure message names a layout mode and an index only.
 
 #[cfg(unix)]
 use std::fs;
@@ -162,13 +164,17 @@ fn the_graph_actions_and_layout_answers_hold_no_masked_value() {
 
 /// The steps the recorded session runs after its `type`.
 #[cfg(unix)]
-fn reads() -> [Call; 5] {
+fn reads() -> [Call; 9] {
     [
         snapshot(),
         graph(),
         actions(),
         layout(SECRET),
         layout(UPLOAD),
+        canvas(SECRET),
+        canvas_full(SECRET),
+        drag_by(SECRET, 0, 0),
+        drag_to(SECRET, SECRET),
     ]
 }
 
@@ -220,7 +226,10 @@ fn a_kept_check_holds_no_masked_value_and_replays() {
         let Ok(check) = Check::from_bytes(&kept[0]) else {
             panic!("{at}: the check reads back");
         };
-        assert!(check.steps().len() == 6, "{at}: the check keeps every call");
+        assert!(
+            check.steps().len() == 10,
+            "{at}: the check keeps every call"
+        );
         let stand_in = ArgValue::Text(MASKED_STAND_IN.to_string());
         assert!(
             check.steps()[0]
@@ -278,6 +287,21 @@ fn over_mcp_the_file_inputs_value_reads_the_mask() {
                 &format!(r#"{{"id":"{SECRET}","text":"{SENTINEL}"}}"#),
             ),
             tool_call(3, "snapshot", "{}"),
+            tool_call(4, "canvas", &format!(r#"{{"id":"{SECRET}"}}"#)),
+            tool_call(5, "canvas", &format!(r#"{{"id":"{SECRET}","full":true}}"#)),
+            tool_call(6, "canvas", &format!(r#"{{"id":"{UPLOAD}"}}"#)),
+            tool_call(7, "canvas", &format!(r#"{{"id":"{UPLOAD}","full":true}}"#)),
+            tool_call(8, "drag", &format!(r#"{{"id":"{SECRET}","dx":0,"dy":0}}"#)),
+            tool_call(
+                9,
+                "drag",
+                &format!(r#"{{"id":"{SECRET}","to":"{SECRET}"}}"#),
+            ),
+            tool_call(
+                10,
+                "drag",
+                &format!(r#"{{"id":"{SECRET}","to":"{UPLOAD}"}}"#),
+            ),
         ];
         let mut input = requests.join("\n");
         input.push('\n');
@@ -292,8 +316,28 @@ fn over_mcp_the_file_inputs_value_reads_the_mask() {
         assert!(served.is_ok(), "{at}: the exchange ends");
         let output = String::from_utf8_lossy(&output);
         let replies: Vec<&str> = output.lines().collect();
-        assert!(replies.len() == 3, "{at}: one reply per call");
+        assert!(replies.len() == 10, "{at}: one reply per call");
         assert!(holds_no_value(&output), "{at}: the replies hold no value");
+        for (index, reply) in replies[..9].iter().enumerate() {
+            assert!(
+                reply.ends_with(r#""isError":false}}"#),
+                "{at}: mcp call {index} is accepted"
+            );
+        }
+        // Under workspace feature unification (`blitz-dom/file-input` on), `<input type="file">`
+        // renders its inner button and accepts the drag; with `file-input` off, pre-flight
+        // refuses it. Either reply must hold neither the typed sentinel nor the file path.
+        assert!(
+            replies[9].ends_with(r#""isError":false}}"#)
+                || replies[9].ends_with(r#""isError":true}}"#),
+            "{at}: mcp drag naming file input answers a tool result"
+        );
+        for (index, reply) in replies[3..7].iter().enumerate() {
+            assert!(
+                !mcp_result_text(reply).contains(MASKED_VALUE),
+                "{at}: mcp canvas reply {index} holds no mask"
+            );
+        }
         let screen = mcp_result_text(replies[2]);
         assert!(
             reads_the_mask(&screen, UPLOAD, at) && reads_the_mask(&screen, SECRET, at),

@@ -446,7 +446,14 @@ fn a_command_is_grouped_under_the_region_holding_its_centre_whose_centre_lies_ne
         transform: Affine::IDENTITY,
         clip: square(),
     });
-    let rows: [(&str, RenderCommand, Vec<BoundingRect>, f64, Option<usize>); 6] = [
+    type GroupCase<'a> = (
+        &'a str,
+        RenderCommand,
+        Vec<BoundingRect>,
+        f64,
+        Option<usize>,
+    );
+    let rows: [GroupCase<'_>; 6] = [
         (
             "in one region",
             fill_at((5.0, 5.0), 1.0),

@@ -12,7 +12,7 @@
 use accesskit::Role;
 use dioxus::prelude::*;
 use dioxus_native_dom::CustomWidgetAttr;
-use escher_driver::{CanvasCommand, Defect, Outcome, PathStep, Reason, Session};
+use escher_driver::{CanvasCommand, Defect, PathStep, Reason, Session};
 use seven_guis::stand;
 
 mod session_common;
