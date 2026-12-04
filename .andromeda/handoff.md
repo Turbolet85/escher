@@ -1,7 +1,7 @@
 # Session Handoff
 
-- **Updated (UTC):** `2026-12-04T05:42:34Z`
-- **Last wrapped chunk:** `2026-12-03-pan-and-zoom` (`complete`)
+- **Updated (UTC):** `2026-12-04T07:19:26Z`
+- **Last wrapped chunk:** `2026-12-04-node-graph-stand-app` (`complete`)
 - **Active version:** `escher-0.4.0`
-- **Coverage:** verified 12/15 · deferred 0 · planned 3 · implemented 0 · unclaimed 3 (done-test: `NO`)
-- **Next markerless chunk:** chk-cxyeuno4 — Node-graph stand app
+- **Coverage:** verified 13/15 · deferred 0 · planned 2 · implemented 0 · unclaimed 2 (done-test: `NO`)
+- **Next markerless chunk:** chk-cjw6h7bi — Upstream sync ahead of polish and ship

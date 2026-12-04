@@ -5,16 +5,18 @@
 //! node's; the snapshot reads it from there with its region moved by its canvas's content-box
 //! origin; the driver's `click` takes its id and acts at its region's centre, and refuses it
 //! `disabled`, `off-screen`, `covered`, `not-found` or `stale` in the run path's one order, with
-//! nothing run. `type`, `scroll`, `screenshot` and `canvas` read a virtual id `not-found`, and the
-//! lint answer holds none; the graph, actions and layout reads of a virtual node are
-//! `virtual_nodes_in_every_read`'s. The id and name cross MCP and a kept check, which replays. Each case
-//! runs in both layout modes, its fixture's condition asserted first. A failure message names a
-//! layout mode and a case or row only.
+//! nothing run. `type`, `scroll`, `screenshot` and `canvas` read a virtual id `not-found`, while
+//! `lint` reads canvas virtual nodes for `off-screen`, `clipped` and `zero-size` (skipping
+//! `overlap`, `truncated` and `contrast`, and excluding non-canvas synthetic virtual nodes); the
+//! graph, actions and layout reads of a virtual node are `virtual_nodes_in_every_read`'s. The id
+//! and name cross MCP and a kept check, which replays. Each case runs in both layout modes, its
+//! fixture's condition asserted first. A failure message names a layout mode and a case or row
+//! only.
 
 use accesskit::Role;
 use blitz_dom::Document;
 use dioxus_native_dom::{Reading, Snapshot, SnapshotNode};
-use escher_driver::{Cause, Session, SessionError};
+use escher_driver::{Cause, Defect, Reason, Session, SessionError};
 
 mod fixtures;
 mod session_common;
@@ -23,8 +25,8 @@ use fixtures::{
     VIRTUAL_CANVAS_INSET, VIRTUAL_IDS, VIRTUAL_NAMES, declares_five, virtual_canvas_page,
 };
 use session_common::{
-    act, canvas, click, lint, mcp_result_text, mcp_tool_result, refused_unchanged, screenshot_of,
-    scroll, serve_lines, snapshot, tool_call, type_into,
+    act, canvas, click, lint, linted, mcp_result_text, mcp_tool_result, refused_unchanged,
+    screenshot_of, scroll, serve_lines, snapshot, tool_call, type_into,
 };
 
 /// The label the fixture's session is started under.
@@ -306,10 +308,89 @@ fn the_other_id_verbs_read_a_virtual_id_not_found() {
     }
 }
 
-/// On this page `a` and `e` overlap and `c` lies past its holder's clip, so a lint that read
-/// virtual nodes would find them.
+struct SingleVirtualCanvas {
+    key: &'static str,
+    name: &'static str,
+    region: blitz_dom::BoundingRect,
+}
+
+impl blitz_dom::Widget for SingleVirtualCanvas {
+    fn virtual_nodes(&self) -> Vec<blitz_dom::VirtualNodeDeclaration> {
+        vec![blitz_dom::VirtualNodeDeclaration {
+            key: self.key.to_string(),
+            role: Role::Button,
+            name: self.name.to_string(),
+            region: self.region,
+            disabled: false,
+            selected: None,
+        }]
+    }
+}
+
+fn offscreen_virtual_canvas_page() -> dioxus::prelude::Element {
+    use dioxus::prelude::*;
+    let canvas = use_hook(|| {
+        dioxus_native_dom::CustomWidgetAttr::new(SingleVirtualCanvas {
+            key: "out",
+            name: "Off-screen node",
+            region: blitz_dom::BoundingRect {
+                x: 10.0,
+                y: 80.0,
+                width: 40.0,
+                height: 30.0,
+            },
+        })
+    });
+    rsx! {
+        div { id: "vno-root", style: "position: relative; width: 400px; height: 300px;",
+            div {
+                id: "vno-holder",
+                style: "position: absolute; left: 0; top: 0; width: 200px; height: 60px; overflow: hidden;",
+                object {
+                    id: "vno-canvas",
+                    style: "display: block; box-sizing: content-box; width: 180px; height: 140px;",
+                    "data": canvas,
+                }
+            }
+        }
+    }
+}
+
+fn zero_size_virtual_canvas_page() -> dioxus::prelude::Element {
+    use dioxus::prelude::*;
+    let canvas = use_hook(|| {
+        dioxus_native_dom::CustomWidgetAttr::new(SingleVirtualCanvas {
+            key: "zero",
+            name: "Zero-size node",
+            region: blitz_dom::BoundingRect {
+                x: 10.0,
+                y: 10.0,
+                width: 40.0,
+                height: 30.0,
+            },
+        })
+    });
+    rsx! {
+        div { id: "vnz-root", style: "position: relative; width: 400px; height: 300px;",
+            div {
+                id: "vnz-holder",
+                style: "position: absolute; left: 20px; top: 20px; width: 200px; height: 140px; transform: scale(0);",
+                object {
+                    id: "vnz-canvas",
+                    style: "display: block; box-sizing: content-box; width: 180px; height: 120px;",
+                    "data": canvas,
+                }
+            }
+        }
+    }
+}
+
+/// On `virtual_canvas_page`, `c` lies partly past `vn-holder`'s `104 px` clip (`visible.height`
+/// ≈ `7.0` px) while `a`/`e` and `vn-cover`/`d` overlap. F6 B lint reports `clipped` on
+/// `vn-canvas///c`, skips `overlap`, `truncated` and `contrast` on virtual nodes, and reports
+/// `off-screen` and `zero-size` on canvas virtual nodes with their virtual ids.
 #[test]
-fn the_lint_holds_no_virtual_node() {
+fn the_lint_reads_canvas_virtual_nodes() {
     for incremental in [false, true] {
         let at = mode(incremental);
         let mut session = hold(incremental);
@@ -317,9 +398,73 @@ fn the_lint_holds_no_virtual_node() {
         let Ok(answer) = session.run(&lint()) else {
             panic!("{at}: the lint is accepted");
         };
+        let json = answer.to_json();
         assert!(
-            !answer.to_json().contains("///"),
-            "{at}: the lint answer holds no virtual node"
+            json.contains(VIRTUAL_IDS[4]),
+            "{at}: the lint json names the clipped virtual node"
+        );
+        let Some(findings) = linted(&mut session, &lint()) else {
+            panic!("{at}: the linted findings read");
+        };
+        let Some(clipped) = findings
+            .iter()
+            .find(|f| f.id == VIRTUAL_IDS[4] && f.defect == Defect::Clipped)
+        else {
+            panic!("{at}: the clipped virtual node reads Defect::Clipped");
+        };
+        match clipped.reason {
+            Reason::Clipped { visible } => {
+                assert!(
+                    (visible.height - 7.0).abs() <= 0.5,
+                    "{at}: clipped visible height matches holder clip"
+                );
+            }
+            _ => panic!("{at}: clipped finding carries Reason::Clipped"),
+        }
+        assert!(
+            findings.iter().all(|f| {
+                if f.defect != Defect::Overlap {
+                    return true;
+                }
+                let other_virtual = matches!(
+                    &f.reason,
+                    Reason::Overlap { other, .. } if other.contains("///")
+                );
+                !f.id.contains("///") && !other_virtual
+            }),
+            "{at}: overlap never names a virtual node on either side"
+        );
+        assert!(
+            findings.iter().all(|f| {
+                !f.id.contains("///") || !matches!(f.defect, Defect::Truncated | Defect::Contrast)
+            }),
+            "{at}: truncated and contrast never name a virtual node"
+        );
+
+        let mut offscreen_session = fixtures::hold(APP, offscreen_virtual_canvas_page, incremental);
+        let Some(offscreen_findings) = linted(&mut offscreen_session, &lint()) else {
+            panic!("{at}: offscreen fixture lint is accepted");
+        };
+        assert!(
+            offscreen_findings.iter().any(|f| {
+                f.id == "vno-canvas///out"
+                    && f.defect == Defect::OffScreen
+                    && f.reason == Reason::OffScreen
+            }),
+            "{at}: off-screen canvas virtual node reads Defect::OffScreen"
+        );
+
+        let mut zero_session = fixtures::hold(APP, zero_size_virtual_canvas_page, incremental);
+        let Some(zero_findings) = linted(&mut zero_session, &lint()) else {
+            panic!("{at}: zero-size fixture lint is accepted");
+        };
+        assert!(
+            zero_findings.iter().any(|f| {
+                f.id == "vnz-canvas///zero"
+                    && f.defect == Defect::ZeroSize
+                    && f.reason == Reason::ZeroSize
+            }),
+            "{at}: zero-size canvas virtual node reads Defect::ZeroSize"
         );
     }
 }

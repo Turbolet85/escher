@@ -143,3 +143,4 @@
 2026-12-02-the-drag-verb · complete · The drag verb — element, virtual node or offset; interpolated moves; settled and refused like every action; recorded, replayed, in actions; a widening fork (v040-12) · → chk:2026-12-02-the-drag-verb
 2026-12-02-select-list-thumb-dragged · complete · Select list thumb dragged — the list's thumb moved by `drag`, a long list scrolled by it (v040-12) · → chk:2026-12-02-select-list-thumb-dragged
 2026-12-03-pan-and-zoom · complete · Pan and zoom — transformed targets read, hit, acted on where shown; zoom a widening-fork verb or stated limit; speed budget at stated node count (v040-13) · → chk:2026-12-03-pan-and-zoom
+2026-12-04-node-graph-stand-app · complete · Node-graph stand app — nodes with ports, canvas wires; dragged, wired, panned, zoomed, with a keyboard path or stated limit; keyed, lint-clean, both layout modes (v040-14) · → chk:2026-12-04-node-graph-stand-app

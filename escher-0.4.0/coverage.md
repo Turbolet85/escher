@@ -1,13 +1,12 @@
 # Coverage — escher-0.4.0
 
-verified 12/15 · deferred 0 · planned 3 · implemented 0 · unclaimed 3
+verified 13/15 · deferred 0 · planned 2 · implemented 0 · unclaimed 2
 
-## planned, unclaimed (3)
+## planned, unclaimed (2)
 - v040-02 · Upstream sync
-- v040-14 · The node-graph stand app
 - v040-15 · Cold-agent run
 
-## verified (12)
+## verified (13)
 - v040-01 · Build directory held · 2026-11-19-build-directory-held
 - v040-03 · The version on the GitHub page · 2026-11-20-readme-s-0-3-0-closed
 - v040-04 · Select list and selection debts · 2026-11-20-select-list-and-selection-debts
@@ -20,3 +19,4 @@ verified 12/15 · deferred 0 · planned 3 · implemented 0 · unclaimed 3
 - v040-11 · Virtual nodes inside a canvas · 2026-12-03-pan-and-zoom
 - v040-12 · A drag verb · 2026-12-02-select-list-thumb-dragged
 - v040-13 · Pan and zoom under a transform · 2026-12-03-pan-and-zoom
+- v040-14 · The node-graph stand app · 2026-12-04-node-graph-stand-app

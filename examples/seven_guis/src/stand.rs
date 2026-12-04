@@ -17,6 +17,7 @@ use dioxus_native::{DioxusDocument, FontContext, build_single_font_ctx};
 use escher_driver::{Fixture, FixtureStep, ReachError, Session, SessionError};
 
 use crate::app::{Task, TaskShell, task_in_shell};
+use crate::tasks::node_graph::NodeGraphPage;
 use crate::tasks::order::OrderPage;
 use crate::tasks::pan_zoom::{DEFAULT_NODE_COUNT, PanZoomPage};
 use crate::tasks::timer::TimerTicks;
@@ -276,6 +277,20 @@ fn circle_drawer_root() -> Element {
     task_in_shell(Task::CircleDrawer, EventHandler::new(|_| {}))
 }
 
+/// Boot the node-graph stand app in a fresh document, offline, its graph canvas painted from
+/// Rust. In process only: no `escher-session` role serves it.
+pub fn boot_node_graph(options: HarnessOptions) -> Harness<DioxusDocument> {
+    Harness::from_vdom(VirtualDom::new(node_graph_root), options)
+}
+
+fn node_graph_root() -> Element {
+    rsx! {
+        TaskShell { title: "Node Graph", on_back: EventHandler::new(|_| {}),
+            NodeGraphPage {}
+        }
+    }
+}
+
 #[derive(Clone, PartialEq)]
 struct PanZoomRoot {
     node_count: usize,
@@ -532,6 +547,27 @@ mod tests {
             assert!(
                 harness.query("#circle-canvas").is_some(),
                 "incremental={incremental}: the drawing area is mounted"
+            );
+        }
+    }
+
+    #[test]
+    fn node_graph_boots_in_the_shell() {
+        for incremental in [false, true] {
+            let harness = boot_node_graph(options(incremental));
+            assert!(
+                harness.text_content("#task-title") == "Node Graph",
+                "incremental={incremental}: the shell's title names the page"
+            );
+            assert!(
+                harness.query("#ng-canvas").is_some()
+                    && harness.query("#ng-zoom-in").is_some()
+                    && harness.query("#ng-zoom-out").is_some()
+                    && harness.query("#ng-reset").is_some()
+                    && harness.query("#ng-select-next").is_some()
+                    && harness.query("#ng-wire-toggle").is_some()
+                    && harness.query("#ng-status").is_some(),
+                "incremental={incremental}: node graph controls are mounted"
             );
         }
     }

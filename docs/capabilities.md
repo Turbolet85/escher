@@ -167,8 +167,19 @@ focuses the canvas within its own settled step, so a `click` then a `press` acts
 open the canvas keeps its 700 × 400 and every circle but the one it adjusts reads not enabled. A focused element
 carrying a widget hears Tab and Shift+Tab, then focus moves on as from any element.
 
+The stand's node-graph app (`seven_guis::stand::boot_node_graph`) also boots in process on a 700 × 400 canvas
+(`#ng-canvas`) painted from Rust with four nodes (`node-src`, `node-filter`, `node-merge`, `node-out`), seven typed
+input/output ports and curved cubic Bezier wires, applying its camera pan and zoom inside the widget so dragging a
+node, pulling a wire port-to-port, panning and zooming each read back in both `snapshot` and `canvas --full`, with
+zero unkeyed actionable elements and zero visual lint findings in both layout modes. Its canvas is one Tab stop:
+`Home`/`End` selects nodes, `Arrow` keys move the selected node, `Shift+Arrow` pans the surface, `Enter` toggles the
+designated auxiliary wire (`port-src-out` → `port-merge-in-b`), `Delete`/`Backspace` removes an added wire, `Tab`
+passes through without trapping, and focusable toolbar buttons provide keyboard access to zoom, reset, node selection
+and wire toggling. Arbitrary port-pair wiring is pointer `drag` only, and zooming uses focusable toolbar buttons
+(or in-process wheel) rather than character keys outside `KEY_NAMES`.
+
 Witnesses: `stand_bundled_font_families`, `stand_cross_os_readings`, `stand_canvas_cross_os`,
-`stand_circle_drawer_canvas`, `stand_canvas_click`, `stand_circle_nodes`, `stand_keyboard`.
+`stand_circle_drawer_canvas`, `stand_canvas_click`, `stand_circle_nodes`, `stand_node_graph`, `stand_keyboard`.
 
 ### The visual lint
 
@@ -188,7 +199,12 @@ box, so a label outside a non-rectangular clip but inside its box reads clean; a
 labels from its client rect's top left, unrotated and unscaled; a glyph with no outline adds nothing to the ink box;
 and a canvas element the snapshot does not list is not linted.
 
-Witnesses: `stand_lint`, `text_extent`, `stand_canvas_lint`.
+Canvas-owned virtual nodes (`{owner}///{key}` whose parent element carries a custom widget) are checked for
+`off-screen`, `clipped` and `zero-size` only, emitting the virtual id in the finding; `overlap`, `truncated` and
+`contrast` are skipped on virtual nodes, and non-canvas synthetic virtual nodes such as an open `<select>`'s
+`{select}///thumb` stay excluded.
+
+Witnesses: `stand_lint`, `text_extent`, `stand_canvas_lint`, `virtual_nodes_as_elements`, `stand_node_graph`.
 
 ### The UI graph
 
@@ -438,10 +454,17 @@ The driver's own refusal texts state three readings that are off:
 ### Pinned by a check
 
 - **The boolean model's two limits.** A mixed toggle reads unpressed, and a grammar or spelling error reads invalid.
-- **Only `click`, `drag` and `layout` take a virtual node.** `type`, `scroll`, `screenshot` with an id and `canvas` read a
-  canvas's virtual node `not-found`, and `actions` lists those four so; the lint holds none, Circle Drawer's
-  overlapping circles reading no finding at 12 and 100 circles. A virtual node's `keyed` reads false. Pinned by
-  `virtual_nodes_in_every_read`, `virtual_nodes_as_elements` and `stand_circle_nodes`.
+- **Only `click`, `drag` and `layout` take a virtual node; `lint` checks three defects on canvas virtual nodes.**
+  `type`, `scroll`, `screenshot` with an id and `canvas` read a canvas's virtual node `not-found`, and `actions` lists
+  those four so; `lint` checks canvas-owned virtual nodes for `off-screen`, `clipped` and `zero-size` (emitting
+  `{owner}///{key}` in the finding) while skipping `overlap`, `truncated` and `contrast` and excluding `<select>///thumb`,
+  so Circle Drawer's overlapping circles still read no finding at 12 and 100 circles. A virtual node's `keyed` reads
+  false. Pinned by `virtual_nodes_in_every_read`, `virtual_nodes_as_elements`, `stand_circle_nodes` and
+  `stand_node_graph`.
+- **Node-graph stand app keyboard limits.** On the node-graph stand app (`boot_node_graph`), arbitrary port-pair
+  wiring is pointer `drag` only (`Enter` toggles the designated auxiliary wire `port-src-out` → `port-merge-in-b`),
+  and zooming through the driver uses focusable toolbar buttons (`Tab` + `Enter`/`Space`) rather than character keys
+  outside the twelve-key `KEY_NAMES` table. Pinned by `stand_node_graph`.
 - **A virtual node's `covered`.** A virtual node reads `covered` by an element over its region's centre, or by a node
   its canvas declares later whose region holds that centre. A region is the bounding box its canvas declares, so a
   later Circle Drawer circle's square corner covers a circle its disc does not reach. Pinned by
@@ -664,7 +687,8 @@ A tool result carries:
 - control values, with a password's and a file input's value as a fixed mask;
 - snapshot text and diffs;
 - a shot as an MCP `image` block (a PNG, base64), with any password input painted masked;
-- a lint's findings: ids, closed defect words and numbers;
+- a lint's findings: ids (including canvas-owned virtual node ids `{owner}///{key}` for `off-screen`, `clipped` and
+  `zero-size`, never declared names, text or engine `NodeId`), closed defect words and numbers;
 - a UI graph: ids, component names, registered state names, handler event names, closed flag words and booleans, never
   a state's value — a virtual node's id among the ids, never its declared name;
 - an actions answer: ids, owner ids, verb names, closed cause words and booleans, never a value or typed text — a
@@ -692,9 +716,10 @@ in 76 tool calls with 0 wrong against a bar of at most 5 % wrong. Among them wer
 `caused_by_kind` read 1 `panic`, 1 `error` and 1 `log`, and no refusal was counted under any cause. Its verdict holds
 counts, booleans and closed words only.
 
-A cold agent's MCP carrier reaches no handler coverage, start in a state, exploration, component alone, seed or font
-choice. Each is proven headlessly: by `stand_handler_coverage`, `stand_start_in_state`, `stand_explore`,
-`stand_component_alone`, `stand_seeded_randomness` and `stand_bundled_font_families`.
+A cold agent's MCP carrier reaches no handler coverage, start in a state, exploration, component alone, seed, font
+choice, Circle Drawer or node-graph stand app. Each is proven headlessly: by `stand_handler_coverage`,
+`stand_start_in_state`, `stand_explore`, `stand_component_alone`, `stand_seeded_randomness`,
+`stand_bundled_font_families`, `stand_circle_nodes` and `stand_node_graph`.
 
 The earlier 2026-10-25 run drove six apps with twelve tools, in 66 calls with 0 wrong, through the `claude` client
 2.1.308; the 2026-10-15 run drove the four lean tasks with the eleven tools of its day.

@@ -5,7 +5,9 @@ use std::collections::HashMap;
 
 use anyrender::Scene;
 use blitz_test_harness::Harness;
-use dioxus_native_dom::{DioxusDocument, NodeId, Snapshot, SnapshotNode, closed_select_of};
+use dioxus_native_dom::{
+    DioxusDocument, NodeId, Snapshot, SnapshotNode, VIRTUAL_KEY_SEPARATOR, closed_select_of,
+};
 use peniko::kurbo::Rect;
 
 use crate::canvas_lint;
@@ -225,8 +227,15 @@ impl Session {
     /// left-to-right, horizontal lines. An id two elements share reads the first of them. A
     /// canvas's pushed clip, layer or mask path is read as its bounding box; a canvas under a
     /// transform reads its labels from its client rect's top left, unrotated and unscaled; a
-    /// glyph with no outline adds nothing to a label's ink box; a canvas element the snapshot
-    /// does not list is not linted; and a canvas's virtual nodes are not linted.
+    /// glyph with no outline adds nothing to a label's ink box; and a canvas element the snapshot
+    /// does not list is not linted.
+    ///
+    /// A canvas-owned virtual node (`{owner}///{key}` whose parent element carries a custom
+    /// widget) is read for [`Defect::OffScreen`], [`Defect::Clipped`] and [`Defect::ZeroSize`]
+    /// only, emitting its virtual id in [`Finding::id`]; [`Defect::Overlap`],
+    /// [`Defect::Truncated`] and [`Defect::Contrast`] are skipped on virtual nodes, and
+    /// non-canvas synthetic virtual nodes (such as an open `<select>`'s `{select}///thumb`) are
+    /// excluded.
     ///
     /// It runs no step and settles nothing: no input is dispatched, no time moves and nothing
     /// is marked changed. An app with no font it can paint text with is refused as
@@ -250,6 +259,8 @@ struct Entry<'a> {
     parent: Option<usize>,
     /// The element the node lists, where its id resolves.
     element: Option<NodeId>,
+    /// Whether the node is a canvas-owned virtual node (`{owner}///{key}` under a custom widget).
+    canvas_virtual: bool,
     bounds: Bounds,
     /// The part of the viewport the element can be seen through.
     region: Option<Bounds>,
@@ -285,10 +296,13 @@ fn findings(harness: &mut Harness<DioxusDocument>, screen: &Snapshot) -> Vec<Fin
         found.push((earlier, finding(&entries[earlier], Defect::Overlap, reason)));
     }
     for (index, (entry, scene)) in entries.iter().zip(&scenes).enumerate() {
-        let Some(element) = entry.element else {
-            continue;
-        };
-        for (defect, reason) in readings(harness, entry, element, scene.as_ref()) {
+        if let Some(element) = entry.element {
+            for (defect, reason) in readings(harness, entry, element, scene.as_ref()) {
+                found.push((index, finding(entry, defect, reason)));
+            }
+        } else if entry.canvas_virtual
+            && let Some((defect, reason)) = virtual_readings(entry)
+        {
             found.push((index, finding(entry, defect, reason)));
         }
     }
@@ -324,6 +338,15 @@ fn readings(
         .collect()
 }
 
+/// The off-screen, clipped or zero-size reading of a canvas-owned virtual node; `overlap`,
+/// `truncated` and `contrast` are never emitted on virtual nodes.
+fn virtual_readings(entry: &Entry) -> Option<(Defect, Reason)> {
+    if !entry.bounds.has_area() {
+        return (!entry.node.name.is_empty()).then_some((Defect::ZeroSize, Reason::ZeroSize));
+    }
+    placement(entry)
+}
+
 /// The off-screen or clipped reading of `entry`, a box with an area.
 fn placement(entry: &Entry) -> Option<(Defect, Reason)> {
     match (entry.region, entry.visible) {
@@ -351,8 +374,23 @@ fn flatten<'a>(
     out: &mut Vec<Entry<'a>>,
 ) {
     let element = elements.get(&node.id).copied();
+    let canvas_virtual = element.is_none()
+        && node.id.contains(VIRTUAL_KEY_SEPARATOR)
+        && parent.and_then(|p| out[p].element).is_some_and(|owner| {
+            harness
+                .base()
+                .get_node(owner)
+                .and_then(|n| n.element_data())
+                .is_some_and(|data| data.custom_widget_data().is_some())
+        });
     let bounds = bounds!(node.bounds);
-    let region = element.and_then(|element| clip_region(harness, element));
+    let region = if let Some(element) = element {
+        clip_region(harness, element)
+    } else if canvas_virtual {
+        parent.and_then(|p| out[p].region)
+    } else {
+        None
+    };
     let visible = region
         .filter(|_| bounds.has_area())
         .and_then(|region| bounds.intersection(region));
@@ -365,6 +403,7 @@ fn flatten<'a>(
         node,
         parent,
         element,
+        canvas_virtual,
         bounds,
         region,
         visible,
@@ -385,11 +424,17 @@ fn overlaps(entries: &[Entry]) -> Vec<(usize, usize, Bounds)> {
         .collect();
     let mut pairs = Vec::new();
     for (earlier, first) in entries.iter().enumerate() {
-        let Some(a) = first.visible.filter(|_| !first.in_select_box) else {
+        let Some(a) = first
+            .visible
+            .filter(|_| first.element.is_some() && !first.in_select_box)
+        else {
             continue;
         };
         for (later, second) in entries.iter().enumerate().skip(earlier + 1) {
-            let Some(b) = second.visible.filter(|_| !second.in_select_box) else {
+            let Some(b) = second
+                .visible
+                .filter(|_| second.element.is_some() && !second.in_select_box)
+            else {
                 continue;
             };
             if ancestors[later].contains(&earlier) {
