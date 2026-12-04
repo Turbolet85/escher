@@ -1,6 +1,6 @@
 # What Escher can do
 
-This statement is current with Escher 0.3.0, the `build/escher-0.3.0` branch. It is written for a consumer planning
+This statement is current with Escher 0.4.0, the `build/escher-0.4.0` branch. It is written for a consumer planning
 work on Escher, Viola's frontend first. It says what Escher can do, the limits it states, how far its accessibility
 reach is proven and what an MCP client carries onward.
 
@@ -85,7 +85,9 @@ session read it, else `not-found`; a `click`, `type` or `drag` on a target that 
 overflowing open `select` list's scroll thumb `{select}///thumb`), moves
 in `steps` (1 to 100, default 10) interpolated scroll-aware pointer steps to another element (`to`) or by a CSS-pixel
 offset (`dx`, `dy`, each -10,000 to 10,000, destination checked against logical viewport bounds), and releases with no
-button held; source and destination are validated against one snapshot before any pointer event runs. `type` replaces what a control holds, and on a `select` it chooses the first
+button held; source and destination are validated against one snapshot before any pointer event runs, and `<input type="file">`
+is unconditionally refused pre-flight as `disabled` on either source (`id`) or destination (`to`) with zero pointer
+events dispatched and `actions()` parity. `type` replaces what a control holds, and on a `select` it chooses the first
 enabled option whose label starts with the text, on a `multiple` select that option alone with no click on a row, and
 it leaves no list open. A `click` on a drop-down `select` opens its list or closes the one standing, and a `click` on an
 open list's row chooses it. A `click` on a list box's row chooses it: a `multiple` select's, or a single select's whose
@@ -94,7 +96,7 @@ it and answers `in_view`. The six acting verbs wait on a page load in flight for
 time, moving no time on the instance; a step that does not go quiet answers `settled: false` with its busy class.
 
 Witnesses: `stand_act_ids`, `stand_act_keys`, `stand_act_filled`, `stand_act_disabled`, `stand_act_obstructed`,
-`stand_act_scroll`, `stand_act_drag`, `stand_select_thumb_drag`, `stand_act_select`, `stand_act_popup`, `stand_act_states`, `stand_settle`, `stand_load_wait`.
+`stand_act_scroll`, `stand_act_drag`, `stand_select_thumb_drag`, `stand_masks_on_new_answers`, `stand_act_select`, `stand_act_popup`, `stand_act_states`, `stand_settle`, `stand_load_wait`.
 
 ### Errors with the action
 
@@ -164,7 +166,9 @@ A click inside a circle selects it, the topmost circle holding the point, and ad
 The selected circle reads `selected` and is filled darker. The canvas is one Tab stop: its arrows move the selection
 among the circles in declared order, clamped, and Enter opens the diameter dialog on the selected circle; a click
 focuses the canvas within its own settled step, so a `click` then a `press` acts on the clicked circle. With the dialog
-open the canvas keeps its 700 × 400 and every circle but the one it adjusts reads not enabled. A focused element
+open the canvas keeps its 700 × 400 and every circle but the one it adjusts reads not enabled; activating `#circle-close`
+(by click, Enter or Space) immediately restores focus to `#circle-canvas` with engine, snapshot and accessibility-tree
+focus agreeing. A focused element
 carrying a widget hears Tab and Shift+Tab, then focus moves on as from any element.
 
 The stand's node-graph app (`seven_guis::stand::boot_node_graph`) also boots in process on a 700 × 400 canvas
@@ -374,6 +378,18 @@ region read the first's, so Circle Drawer's circles standing on one region read 
 Witnesses: `stand_canvas_commands`, `stand_canvas_carriers`, `stand_circle_nodes`, `stand_mcp_tools`, seven_guis'
 `cli_commands` and `mcp_server`, escher-driver's canvas and JSON tests.
 
+### Pan and zoom under a transform
+
+Transformed DOM elements and canvas virtual nodes report their mapped target bounds through every transform on their
+containing-block chain: exact under translate and scale, and an axis-aligned bounding box under rotation. Pointer events
+targeting a transformed canvas are inverse-transformed into the canvas's content-box frame before reaching the custom
+widget, skipping non-invertible transforms such as `scale(0)` cleanly without panic or phantom click synthesis. Agents
+pan via `drag` and zoom through accessible app controls or, in process, via wheel input (`Harness::wheel_at`). A
+200-node release pan/zoom cycle is held to a 50 ms median latency budget in both layout modes, with an in-path slowdown
+red-control check proving the budget fails when exceeded.
+
+Witnesses: `stand_pan_zoom`, `stand_canvas_pointer_frame`.
+
 ### Engine behaviours every document gets
 
 Escher changed the engine, for every document and not the stand alone, in these ways:
@@ -422,19 +438,21 @@ feature, which escher-driver names unconditionally.
 
 ### The stand it is proven on
 
-Everything above is proven on the 7GUIs stand. Its seven served tasks, the four lean tasks (counter, flight booker,
-timer, CRUD), Cells, the load page and the order page, and one component alone are booted headless at a pinned 800 × 600 viewport,
-scale 1.0, Light, with one bundled font, DejaVu Sans. Every boot is offline but the load page's, whose one stylesheet
-fetch an in-process stand-in answers. Author ids stand on all seven tasks. Cells' current cell states
-`aria-selected="true"` and no other cell states it, so the snapshot reads that cell alone `selected`; pinned by
-`stand_cells_served`.
+Everything above is proven on the 7GUIs stand: its seven served `escher-session` tasks — the four lean tasks (counter,
+flight booker, timer, CRUD), Cells, the load page and the order page — together with the in-process 0.4.0 stand boots
+(`boot_circle_drawer`, `boot_node_graph`, the pan/zoom benchmark surface `boot_pan_zoom`, and one component alone
+`boot_alone`). All are booted headless at a pinned 800 × 600 viewport, scale 1.0, Light, with one bundled font, DejaVu
+Sans; Circle Drawer and Node Graph are not yet served by `escher-session`. Every boot is offline but the load page's,
+whose one stylesheet fetch an in-process stand-in answers. Author ids stand on all seven served tasks as well as Circle
+Drawer and Node Graph. Cells' current cell states `aria-selected="true"` and no other cell states it, so the snapshot
+reads that cell alone `selected`; pinned by `stand_cells_served`.
 
 ### Building against it
 
-Escher is a Rust 2024 workspace with `rust-version` 1.91.0. Its version, 0.3.0, is kept apart from the crates' shared
-workspace version, 0.3.0-beta.4. The engine stack stays at Stylo 0.22.0, Taffy 0.15 (upstream's git source, pinned to one revision) and Dioxus 0.7.3; the upgrades
-waiting upstream are next-version work. The escher crates set `publish = false`, so a consumer reaches them from the
-repository, not from crates.io.
+Escher is a Rust 2024 workspace with `rust-version` 1.91.0. Its version, 0.4.0, is kept apart from the crates' shared
+workspace version, 0.3.0-beta.6. The engine stack runs on Stylo 0.25.0, Taffy 0.16.1 from crates.io (zero git
+dependencies in `Cargo.lock`) and Dioxus 0.7.3. The escher crates set `publish = false`, so a consumer reaches them from
+the repository, not from crates.io.
 
 ## Stated limits
 
@@ -454,13 +472,15 @@ The driver's own refusal texts state three readings that are off:
 ### Pinned by a check
 
 - **The boolean model's two limits.** A mixed toggle reads unpressed, and a grammar or spelling error reads invalid.
+  These are pinned at unit and engine level only: dioxus-native-dom's unit tests and the engine's accessibility
+  checks. No stand screen shows either.
 - **Only `click`, `drag` and `layout` take a virtual node; `lint` checks three defects on canvas virtual nodes.**
-  `type`, `scroll`, `screenshot` with an id and `canvas` read a canvas's virtual node `not-found`, and `actions` lists
-  those four so; `lint` checks canvas-owned virtual nodes for `off-screen`, `clipped` and `zero-size` (emitting
-  `{owner}///{key}` in the finding) while skipping `overlap`, `truncated` and `contrast` and excluding `<select>///thumb`,
-  so Circle Drawer's overlapping circles still read no finding at 12 and 100 circles. A virtual node's `keyed` reads
-  false. Pinned by `virtual_nodes_in_every_read`, `virtual_nodes_as_elements`, `stand_circle_nodes` and
-  `stand_node_graph`.
+  `type`, `scroll`, `screenshot` with an id and `canvas` read a canvas's virtual node `not-found` (`res-qytby7yb`), and
+  `actions` lists those four so; `lint` checks canvas-owned virtual nodes for `off-screen`, `clipped` and `zero-size`
+  (emitting `{owner}///{key}` in the finding) while skipping `overlap`, `truncated` and `contrast` and excluding
+  `<select>///thumb`, so Circle Drawer's overlapping circles still read no finding at 12 and 100 circles. A virtual
+  node's `keyed` reads false (`res-7ohmiyz4`). Pinned by `virtual_nodes_in_every_read`, `virtual_nodes_as_elements`,
+  `stand_circle_nodes` and `stand_node_graph`.
 - **Node-graph stand app keyboard limits.** On the node-graph stand app (`boot_node_graph`), arbitrary port-pair
   wiring is pointer `drag` only (`Enter` toggles the designated auxiliary wire `port-src-out` → `port-merge-in-b`),
   and zooming through the driver uses focusable toolbar buttons (`Tab` + `Enter`/`Space`) rather than character keys
@@ -468,17 +488,31 @@ The driver's own refusal texts state three readings that are off:
 - **A virtual node's `covered`.** A virtual node reads `covered` by an element over its region's centre, or by a node
   its canvas declares later whose region holds that centre. A region is the bounding box its canvas declares, so a
   later Circle Drawer circle's square corner covers a circle its disc does not reach. Pinned by
-  `virtual_nodes_as_elements` and `stand_circle_nodes`.
+  `virtual_nodes_as_elements` and `stand_circle_nodes` (residual `res-pxx3gh66`).
 - **The current circle is read from `selected` alone.** Circle Drawer's canvas holds focus while its arrows move the
   selection: no circle is the tree's focus and the engine reads no `aria-activedescendant`, so an assistive technology
   learns the current circle from `selected`, as on the CRUD list. Pinned by `stand_circle_nodes` and
-  `stand_keyboard`.
+  `stand_keyboard` (residual `res-tqhvbdmq`).
 - **A canvas label's region is the content box.** The lint reads a canvas label against the content box and the clips
   around it, never against its circle or its virtual node, so a diameter label wider than its circle reads no
-  `truncated` finding. Pinned by `stand_circle_nodes`.
-- **A virtual node's `clickable`.** A virtual node's `clickable` reads false. Pinned by `virtual_nodes_as_elements`.
-  These are pinned at unit and engine level only: dioxus-native-dom's unit tests and the engine's accessibility
-  checks. No stand screen shows either.
+  `truncated` finding. Pinned by `stand_circle_nodes` (residual `res-wto72ffy`).
+- **A virtual node's `clickable`.** A virtual node's `clickable` reads false. Pinned by `virtual_nodes_as_elements`
+  (residual `res-77aoengs`).
+- **A custom widget cannot keep `Tab`.** A focused element carrying a custom widget hears `Tab` and `Shift+Tab`, then
+  focus moves on via the engine's `Tab` default action. Pinned by `stand_canvas_click` and `stand_keyboard` (residual
+  `res-rgkzi5mu`).
+- **Canvas layer filters and positional `node=` index.** `canvas --full` reads a layer's filter as a presence flag only,
+  without filter parameters (`res-n35ffmjz`), and each draw line's `node=` index is positional (1-based in declaration
+  order, ties to the first), so a node taking another's place reads that index and co-located nodes read index 1 alike
+  (`res-kbg342xd`). Pinned by `stand_canvas_commands` and `stand_circle_nodes`.
+- **`drag` refuses `<input type="file">`.** A `drag` naming `<input type="file">` as source (`id`) or destination (`to`)
+  is unconditionally refused pre-flight as `disabled` with zero pointer events dispatched and matching `actions()`
+  reporting. Pinned by `stand_masks_on_new_answers`.
+- **A transformed canvas's virtual nodes under rotation.** A canvas virtual node's bounds map through every transform on
+  its canvas's containing-block chain: exact under translate and scale, axis-aligned bounding box under rotation, with
+  inverse-transformed content-box pointer coordinates forwarded to the widget (non-invertible `scale(0)` skipped
+  without panic or phantom click synthesis) and untransformed `laid_out`/`placed.at` alongside transformed `bounds` in
+  `layout`. Pinned by `stand_pan_zoom` and `stand_canvas_pointer_frame`.
 - **The layout read's size rule.** The cause of a size is a stated rule, first match wins, read at 1/64 px. Vertical
   writing modes are read on physical axes against the physical properties. A `calc()` length reads its resolved px
   alone. A size an `aspect-ratio` derives reads `Layout` unless an earlier rule matches, and `Layout` is the reading
@@ -514,11 +548,12 @@ The driver's own refusal texts state three readings that are off:
   state only the app root reads is named in its nodes' `reads` alone, since the app root carries no component name. `clickable` reads an element's own `click`
   handler, not a bubbled one or a native activation. Pinned by `stand_graph` and dioxus-native-dom's graph tests.
 - **Handlers inside a canvas are not counted.** Handler coverage counts the UI graph's DOM listeners on agent-visible
-  nodes, so the handlers a canvas dispatches inside one listener are invisible to it; 0.4.0 extends the count rather
-  than redefining it. A canvas's virtual node carries no handler in the graph; coverage lists its `click` under its
+  nodes, so the handlers a canvas dispatches inside one listener are invisible to it; virtual nodes extend the count
+  rather than redefining it. A canvas's virtual node carries no handler in the graph; coverage lists its `click` under its
   own id wherever its canvas carries a `click` listener, read exercised only where a replayed `click` named the
   node's id, while a click on the canvas's own id that lands inside a node's region counts the canvas's listener
-  alone. Pinned by `stand_handler_coverage`, `virtual_nodes_in_every_read` and `stand_circle_nodes`.
+  alone. Pinned by `stand_handler_coverage`, `virtual_nodes_in_every_read` and `stand_circle_nodes` (residual
+  `res-jx5wf3sg`).
 - **A handler on no screen a replay reached is not listed.** The graph reads the screen at boot and after each
   replayed step, so a handler that only a screen no replay showed carries is in no reading. Pinned by
   `stand_handler_coverage`.
@@ -540,17 +575,20 @@ The driver's own refusal texts state three readings that are off:
 - **Canvas text across hosts.** Text an app paints on a canvas is byte-equal across hosts only with its glyph origins
   on whole device pixels, because the CPU renderer snaps glyph origins differently on Apple hosts (CoreGraphics' grid)
   than elsewhere (Skia's). Circle Drawer places each glyph of a diameter on a whole device pixel; drawn at fractional
-  origins its 12 px label read 37 differing pixels on macOS aarch64. Pinned by `stand_canvas_cross_os`.
+  origins its 12 px label read 37 differing pixels on macOS aarch64. Pinned by `stand_canvas_cross_os` (residual
+  `res-ieayznir`).
 - **A click lands at an element's centre.** A driver `click` lands at the centre of its target, so an agent adds
   Circle Drawer circles only at the canvas's centre: a second click there selects the circle the first added, and with
-  no `advance` it is a double click, until `drag`. `off-screen` is not read on Circle Drawer: with the dialog open the
-  page moves 39 px at most, and no circle's centre leaves the view. Pinned by `stand_circle_drawer_canvas`.
+  no `advance` it is a double click (offset or point-to-point motion on a canvas uses `drag`). `off-screen` is not read
+  on Circle Drawer: with the dialog open the page moves 39 px at most, and no circle's centre leaves the view. Pinned by
+  `stand_circle_drawer_canvas`.
 
 ### Asserted by no check
 
 - **Unpaged diffs and findings.** An acting verb's diff and a lint's findings are not paged: on a large screen either
-  can pass 10,000 bytes, held only by the 1,048,576-byte answer bound. `snapshot` alone reads a screen in parts. As
-  measured at escher-0.2.0/chunks/2026-10-20-large-screen-in-parts/report.md.
+  can pass 10,000 bytes, held only by the 1,048,576-byte answer bound. `snapshot --part`, `graph --part` and
+  `canvas --full --part` page over 10,000 bytes, while acting diffs and lint findings stay unpaged. As measured at
+  escher-0.2.0/chunks/2026-10-20-large-screen-in-parts/report.md.
 - **An unpaged actions answer.** `actions` takes no argument and answers the whole screen at once. Cells at boot reads
   151,025 bytes for 678 nodes, held only by the answer bound. A `click` in the overlay scrollbar band of a box just
   scrolled reads accepted and dispatches nothing until the scrollbar fades.
@@ -570,11 +608,13 @@ The driver's own refusal texts state three readings that are off:
 - **Zoom by wheel or gesture has no driver verb.** The driver keeps its seventeen verbs and exposes no dedicated wheel
   or pinch-gesture verb; agents pan via `drag` and zoom through accessible app controls and keyboard shortcuts, while
   in-process wheel zoom (`Harness::wheel_at` -> `onwheel`) is pinned by `stand_pan_zoom`.
-- **A transformed canvas's virtual nodes under rotation.** A canvas virtual node's bounds map through every transform on
-  its canvas's containing-block chain: exact under translate and scale, axis-aligned bounding box under rotation, with
-  inverse-transformed content-box pointer coordinates forwarded to the widget (non-invertible `scale(0)` skipped
-  without panic or phantom click synthesis) and untransformed `laid_out`/`placed.at` alongside transformed `bounds` in
-  `layout`. Pinned by `stand_pan_zoom` and `stand_canvas_pointer_frame`.
+- **Unlinted canvas geometry and labels.** Canvas lint checks label truncation against the content/clip region only; it
+  does not lint zero-area canvas shapes (`res-5aosveco`), canvas draw commands wholly outside their region
+  (`res-6djljwev`), canvas label contrast against painted fill (`res-afru4fnu`), or overlapping canvas labels
+  (`res-zahb4t5s`).
+- **OS file-drop input has no harness reach.** Drops from other applications enter only through `blitz-shell`'s windowed
+  drop source with no headless harness reach (`res-2zajbqhg`), and the Dioxus dropped-file reader (`BlitzNativeFileData`
+  and `NativeDragData`) is unexercised by tests (`res-jczchrrm`).
 - **A declaration change reaches a windowed adapter late.** A change of what a canvas declares marks nothing, so a
   windowed platform adapter receives it only at the next redraw that finds the changed set non-empty; every driver
   reading is current, the snapshot building the tree on every read.
@@ -600,7 +640,8 @@ The driver's own refusal texts state three readings that are off:
   navigation: a harness-built session has no navigation provider, so a navigating action loads nothing. No explored
   path holds a `screenshot` step. A caught panic's payload is never read, though the std panic hook still prints it in
   the process that catches it. A session whose step panicked is dropped. A path deeper than a kept check's 400 records
-  ends its recording. `drag` and canvas virtual nodes are 0.4.0's.
+  ends its recording. `explore` drives `click`, `type` and `scroll` on DOM elements and canvas virtual nodes (via
+  `click`), while intentionally excluding `drag` (a multi-id / pixel-offset verb).
 - **The session state directory.** It is named by the caller, owner-only, holds the socket alone, and is removed at
   `stop` or idle expiry.
 - **WebAssembly.** The wasm builds of the examples are browser-target builds through Trunk. The driver does not run on
@@ -608,10 +649,12 @@ The driver's own refusal texts state three readings that are off:
 
 ### Telemetry
 
-Escher's telemetry has two driver spans, `command` and `tool_call`, whose fields hold closed words, booleans and counts
-only, never an id, name, typed text or screen content. The sink writes to stderr only, and at the default `warn` it
-prints no driver line. Records from targets outside its two prefix sets are dropped at every level, a third-party
-WARN or ERROR included; the rest are scrubbed. The scrub's limits:
+Escher's telemetry has a hand-verified two-span driver set: `command` (`verb`, `cause`, `settled`, `busy`, `passes`,
+`added`, `removed`, `changed`) and `tool_call` (`tool`, `ending`), whose fields hold closed words, booleans and counts
+only, never an id, name, typed text or screen content. 0.4.0's `canvas` and `drag` verbs added no new span or span field
+and ride both spans scrubbed at `trace` (`stand_act_spans`, `host_log`, `mcp_log`). The sink writes to stderr only, and
+at the default `warn` it prints no driver line. Records from targets outside its two prefix sets are dropped at every
+level, a third-party WARN or ERROR included; the rest are scrubbed. The scrub's limits:
 
 - the chained std panic hook prints the raw panic message;
 - `log.file` on a bridged `js_console` record can carry a host path;
@@ -628,7 +671,6 @@ Witnesses: `stand_act_spans`, `telemetry_scrub`, `telemetry_drop`, `telemetry_st
 ### Not built
 
 - A settle verb, or a reply naming the busy source.
-- A producer of the `App { canvas }` placer.
 
 ### Unmeasured
 
@@ -642,12 +684,16 @@ Witnesses: `stand_act_spans`, `telemetry_scrub`, `telemetry_drop`, `telemetry_st
 ## Accessibility reach
 
 The target is tier 0: WCAG SC 2.1.1 (keyboard), SC 1.4.3 (contrast) and SC 2.4.3 (focus order). No other criterion
-is claimed as met. The three are proven headless on the stand: by `stand_keyboard` (each lean task's Tab order, and
-Enter and Space on each stand button, and Cells' and Circle Drawer's one-stop composites), `stand_contrast` (every stand control's text and background pair, row for row)
-and `stand_accessibility_ids`.
+is claimed as met. The three are proven headless on the stand: by `stand_keyboard` (each lean task's Tab order, Enter
+and Space on each stand button, Cells' and Circle Drawer's one-stop composites, Circle Drawer's `#circle-close` focus
+restoration to `#circle-canvas`, and Node Graph's 7-stop Tab sequence), `stand_node_graph` (Node Graph's keyboard
+controls), `stand_contrast` (every stand control's text and background pair, row for row, including Circle Drawer and
+Node Graph) and `stand_accessibility_ids`.
 
-The `a11y` CI leg runs twenty-five files and read 20 · 201 · 0 · 0 (result lines · passed · failed · ignored) on the
-dev host on 2026-11-26. It is no required status check. Eleven of its files also run three rounds in `stand-repeat`.
+The `a11y` CI leg runs twenty-five files and read 27 · 243 · 0 · 2 (result lines · passed · failed · ignored — 25 test
+files plus 2 spawned socket-host subprocesses in `stand_node_graph` and `stand_select_thumb_drag`, 243 passed, 0 failed,
+2 ignored socket-host helpers) on CI#47367588896 (2026-12-04) and on the dev host. It is no required status check.
+Fifteen of its files also run three rounds in `stand-repeat`.
 
 Contrast: the stand's accent controls are white on `#3a5ce5` at 5.47, on its hover shade at 6.83 and on its active
 shade at 8.27, against SC 1.4.3's 4.5. The lint's `contrast` defect uses the same reader and the same exempt rule.
@@ -656,7 +702,7 @@ What is not reached:
 
 - **What an assistive technology reads is unmeasured.** No stand binary builds a platform accessibility adapter
   (probe 0, as measured at escher-0.2.0/chunks/2026-10-24-a11y-re-read/report.md). The windowed witness is owned by
-  the residual row `res-llkgqygv`, re-carried at 0.3.0 (target: next); it is owed at an active assistive technology,
+  the residual row `res-llkgqygv`, re-carried at 0.4.0 (target: next); it is owed at an active assistive technology,
   which this version does not reach. The platform adapters have their
   own gaps: Android's `set_focus` and `set_window_bounds` are empty, Windows' `set_focus` and macOS'
   `set_window_bounds` are no-ops.
@@ -671,8 +717,8 @@ What is not reached:
   `accessibility_active_descendant_unread`; an open `select` list's select names its highlighted option as its active
   descendant, written by the engine itself (`select_popup`).
 - Descriptions (`aria-describedby`, `aria-description`) reach the platform adapter only, never the snapshot.
-- A `role` attribute reaches the tree through the engine's one role-name mapping. The role, name and state mappings
-  are stated in `.andromeda/a11y-plan.md`, not here.
+- A `role` attribute reaches the tree through the engine's one role-name mapping; role, name and state mappings live in
+  the engine's accessibility module.
 - No skip link, focus ring, screen-reader or windowed reach is claimed.
 
 ## What an MCP client carries onward
@@ -700,26 +746,30 @@ A tool result carries:
   an image's bytes or a family name;
 - an acting verb's `caused`, where its step caused something: each panic's, boundary error's and kept record's
   message, location, boundary, cause chain and fields as their authors wrote them, the `error` field kept within the
-  text bound and every other content-named field redacted.
+  text bound and every other content-named field redacted;
+- a pre-flight `drag` refusal on `<input type="file">`: crosses MCP as `"isError": true` with `disabled` and zero
+  filename or path bytes (`stand_masks_on_new_answers`).
 
 No description crosses any driver carrier, since descriptions go to the platform adapter only.
 
 What the client does with a result is the client's, a model provider included. Escher's boundary ends at the stdio
 it answers on.
 
-The measured instance is the 2026-11-18 cold-agent live run, through the `claude` client 2.1.327 and the operator's
+The latest measured cold-agent live run is the 2026-11-18 run, through the `claude` client 2.1.327 and the operator's
 own login. The stand's seven apps reached the model provider: ids, names and values in snapshot texts, paged parts and
 diffs; graph, actions and layout answers; a lint's findings; one screenshot; and the acting answers' `caused` text, the
 order page's authored messages among it. It was one run with the fifteen tools: it passed, all seven apps met,
 in 76 tool calls with 0 wrong against a bar of at most 5 % wrong. Among them were one `lint`, one `screenshot`, one
 `advance`, one `graph`, one `actions` and one `layout`, two part reads and three openings of a select's list. Its
 `caused_by_kind` read 1 `panic`, 1 `error` and 1 `log`, and no refusal was counted under any cause. Its verdict holds
-counts, booleans and closed words only.
+counts, booleans and closed words only. 0.4.0's seventeen-tool cold-agent bar and live run (including Circle Drawer and
+Node Graph) follow next; until then both canvas stand apps are proven headlessly in process (`stand_circle_nodes`,
+`stand_node_graph`, `stand_pan_zoom`).
 
 A cold agent's MCP carrier reaches no handler coverage, start in a state, exploration, component alone, seed, font
 choice, Circle Drawer or node-graph stand app. Each is proven headlessly: by `stand_handler_coverage`,
 `stand_start_in_state`, `stand_explore`, `stand_component_alone`, `stand_seeded_randomness`,
-`stand_bundled_font_families`, `stand_circle_nodes` and `stand_node_graph`.
+`stand_bundled_font_families`, `stand_circle_nodes`, `stand_node_graph` and `stand_pan_zoom`.
 
 The earlier 2026-10-25 run drove six apps with twelve tools, in 66 calls with 0 wrong, through the `claude` client
 2.1.308; the 2026-10-15 run drove the four lean tasks with the eleven tools of its day.
@@ -732,8 +782,9 @@ They run in these CI legs (`.github/scripts/ci-leg.sh`):
 - **`test`**: the whole workspace, on linux, macOS and windows.
 - **`a11y`**: the twenty-five accessibility files.
 - **`stand-repeat`**: the `stand_*` files, seventeen named blitz-tests targets and seven_guis' eight process checks,
-  three rounds under a zero-failure budget; with 64 files and seventeen named targets it read 273 · 1467 · 0 · 30 on
-  CI#44225111039. Among the seventeen: `visible_region_transformed`, `hit_non_invertible_transform`, `open_state`,
+  three rounds under a zero-failure budget; with 81 `stand_*` files, seventeen named blitz-tests targets and seven_guis'
+  eight process checks it read 337 · 1873 · 0 · 57 on CI#47367588896. Among the seventeen: `visible_region_transformed`,
+  `hit_non_invertible_transform`, `open_state`,
   `checkable_change_event`, `text_range_no_change_event`, `select_popup`, `select_popup_painted` and
   `transformed_client_rect`, whose `a_target_inside_a_translated_scrolling_box_reads_inside_its_visible_region` holds
   the transformed box's reading.
@@ -760,11 +811,17 @@ a `stand_*` file of the same two legs. The layout read is proven by `layout_reas
 canvas and Tab passing a focused canvas by `stand_canvas_click`, a canvas read as data by `stand_canvas_commands` and the `canvas` verb on every carrier
 by `stand_canvas_carriers`, a canvas label past its region read by the lint by `stand_canvas_lint`, Circle Drawer's
 circles as virtual nodes, the canvas answer grouped by node and their selection, keys, `covered` and `disabled`
-readings by `stand_circle_nodes`, Cells' current
-cell read
-`selected` by `stand_cells_served`, on the `Test (windows)`
-and `Test (macos)` jobs as well, a component alone by `stand_component_alone`, and the masks on the graph, actions and
-layout answers by `stand_masks_on_new_answers`, each a `stand_*` file of the `test` and `stand-repeat` legs.
+readings by `stand_circle_nodes`, Circle Drawer's dialog-close focus restoration to `#circle-canvas` by `stand_keyboard`
+and `stand_circle_nodes`, virtual nodes across every read by `virtual_nodes_as_elements` and
+`virtual_nodes_in_every_read`, `drag` by `stand_act_drag`, select-list thumb drag by `stand_select_thumb_drag`,
+pan/zoom under transforms and the 200-node 50 ms release speed budget by `stand_pan_zoom` and
+`stand_canvas_pointer_frame`, the node-graph stand app by `stand_node_graph`, Cells' current cell read `selected` by
+`stand_cells_served`, on the `Test (windows)` and `Test (macos)` jobs as well, a component alone by
+`stand_component_alone`, and the masks on the graph, actions and layout answers plus `<input type="file">` pre-flight
+`drag` refusal by `stand_masks_on_new_answers`, each a `stand_*` file of the `test` and `stand-repeat` legs (with
+`virtual_nodes_as_elements` and `virtual_nodes_in_every_read` among the named `stand-repeat` targets).
 
 The 0.2.0 requirement record is `WITNESSES_020` in `stand_requirement_sweep`: nine rows, 49 witnesses. The 0.3.0
-requirement record is `WITNESSES_030` in `stand_requirement_sweep`: sixteen rows, 74 witnesses.
+requirement record is `WITNESSES_030` in `stand_requirement_sweep`: sixteen rows, 74 witnesses. The 0.4.0 requirement
+record is `WITNESSES_040` in `stand_requirement_sweep_040`: fourteen rows, 61 witnesses (covering `v040-01` through
+`v040-14`, with the cold-agent bar and live run following separately).
