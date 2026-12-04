@@ -210,7 +210,11 @@ fn every_socket_canvas_call_answers_the_runs_line() {
             holds_no_text(&answer.json, &at);
         }
         assert!(stop(&dir).is_ok(), "{mode}: the host stops");
-        host.kill();
+        assert_eq!(
+            host.exit_code(),
+            Some(0),
+            "{mode}: the host exits 0 after stop"
+        );
         clear(&dir);
     }
 }

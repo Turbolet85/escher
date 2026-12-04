@@ -589,7 +589,9 @@ impl Host {
 
 impl Drop for Host {
     fn drop(&mut self) {
-        self.kill();
+        if self.0.try_wait().ok().flatten().is_none() {
+            self.kill();
+        }
     }
 }
 

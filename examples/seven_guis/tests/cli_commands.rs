@@ -1,8 +1,8 @@
 //! Every driver command through the real `escher-session` binary: `start`, `status`, `stop` and
 //! each of the twelve verbs answer one line of uncoloured JSON on stdout and end with a status
-//! that tells accepted (`0`) from refused (`1`) and from a session error (`3`); each of the seven
-//! served tasks — the four lean tasks, Cells, the load page and the order page — starts, answers
-//! and stops, and the usage line names the seven. The snapshot's
+//! that tells accepted (`0`) from refused (`1`) and from a session error (`3`); each of the nine
+//! served tasks — the four lean tasks, Cells, the load page, the order page, Circle Drawer and
+//! Node Graph — starts, answers and stops, and the usage line names the nine. The snapshot's
 //! line is the library's own form of the screen booted in process, inside its byte budget; the
 //! screenshot's `png` is the PNG of the screen booted in process, 800 × 600; a lint on a held
 //! counter answers one line whose `findings` is empty, and a graph on it one line naming the
@@ -51,8 +51,8 @@ use seven_guis::stand::{self, LeanTask};
 
 const BINARY: &str = env!("CARGO_BIN_EXE_escher-session");
 
-/// The seven tasks the binary serves, by the slug `start` takes.
-const TASKS: [&str; 7] = [
+/// The nine tasks the binary serves, by the slug `start` takes.
+const TASKS: [&str; 9] = [
     "counter",
     "flight-booker",
     "timer",
@@ -60,6 +60,8 @@ const TASKS: [&str; 7] = [
     "cells",
     "load",
     "order",
+    "circle-drawer",
+    "node-graph",
 ];
 
 /// The four lean tasks among them, each with the stand's own task.
@@ -916,7 +918,7 @@ fn a_line_that_is_no_command_is_a_usage_error() {
             stderr
                 .trim_end()
                 .ends_with(&format!("; apps: {}", TASKS.join(" | "))),
-            "row {row}: the usage line names the seven served tasks"
+            "row {row}: the usage line names the nine served tasks"
         );
         assert!(!dir.exists(), "row {row}: no state directory is created");
     }
@@ -1242,7 +1244,7 @@ fn canvas_answers_one_line_through_the_binary() {
         .stderr(Stdio::null());
     let started = escher_driver::start(&dir, host_command, Duration::from_secs(60))
         .expect("the canvas host starts");
-    let _host = common::Host(started.child);
+    let mut host = common::Host(started.child);
     let run = |args: &[&str]| {
         let mut line = args.to_vec();
         line.extend(["--session", text(&dir)]);
@@ -1273,6 +1275,11 @@ fn canvas_answers_one_line_through_the_binary() {
     assert_eq!(remedied(ran.line()), "malformed");
     assert!(ran.stderr.is_empty(), "a refusal writes nothing to stderr");
     assert!(escher_driver::stop(&dir).is_ok(), "the canvas host stops");
+    assert_eq!(
+        host.exit_code(),
+        Some(0),
+        "the canvas host exits 0 after stop"
+    );
 
     let counter = Session::start("cc-canvas-c", "counter");
     let answer = counter.accepted(&["canvas", "--id", "counter-increment"]);
@@ -1281,4 +1288,59 @@ fn canvas_answers_one_line_through_the_binary() {
         "a button holds no canvas"
     );
     counter.stop();
+}
+
+#[test]
+fn circle_drawer_and_node_graph_run_through_the_binary() {
+    let cd = Session::start("cc-cd", "circle-drawer");
+    cd.accepted(&["click", "--id", "circle-canvas"]);
+    cd.accepted(&["advance", "--ms", "1000"]);
+    let cd_snap1 =
+        string_at(&cd.accepted(&["snapshot"]), "text").expect("circle-drawer snapshot holds text");
+    assert!(
+        cd_snap1.contains(r#"Image "Circle 1, 40 px" id="circle-canvas///c1""#),
+        "circle-drawer snapshot lists the created circle virtual node"
+    );
+    cd.accepted(&["click", "--id", "circle-canvas///c1"]);
+    let cd_snap2 = string_at(&cd.accepted(&["snapshot"]), "text")
+        .expect("circle-drawer second snapshot holds text");
+    assert!(
+        cd_snap2.contains(r#"Image "Circle 1, 40 px" id="circle-canvas///c1" enabled selected"#),
+        "clicking the circle virtual node selects it"
+    );
+    let cd_canvas = cd.accepted(&["canvas", "--id", "circle-canvas"]);
+    assert!(
+        cd_canvas.starts_with(r#"{"canvas":true,"#),
+        "circle-drawer canvas answers canvas:true"
+    );
+    cd.stop();
+
+    let ng = Session::start("cc-ng", "node-graph");
+    let ng_snap0 =
+        string_at(&ng.accepted(&["snapshot"]), "text").expect("node-graph snapshot holds text");
+    assert!(
+        ng_snap0.contains("ng-canvas///node-src") && ng_snap0.contains("wires=3"),
+        "node-graph snapshot lists its source virtual node and three wires"
+    );
+    ng.accepted(&[
+        "drag",
+        "--id",
+        "ng-canvas///port-src-out",
+        "--to",
+        "ng-canvas///port-merge-in-b",
+    ]);
+    ng.accepted(&["click", "--id", "ng-zoom-in"]);
+    let ng_snap1 = string_at(&ng.accepted(&["snapshot"]), "text")
+        .expect("node-graph updated snapshot holds text");
+    assert!(
+        ng_snap1.contains(r#"Unknown "nodes=4 wires=4 "#)
+            && ng_snap1.contains(r#" zoom=1.25" id="ng-status""#),
+        "dragging ports adds a fourth wire and zoom-in sets zoom=1.25"
+    );
+    let ng_canvas = ng.accepted(&["canvas", "--id", "ng-canvas"]);
+    assert!(
+        ng_canvas.starts_with(r#"{"canvas":true,"#),
+        "node-graph canvas answers canvas:true"
+    );
+    ng.stop();
 }

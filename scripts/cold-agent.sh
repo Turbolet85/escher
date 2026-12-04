@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The cold-agent run pipe: starts a fresh agent session whose only tools are the driver's own MCP server (the built
-# `escher-session mcp`, keeping each session it starts as a check under record/), gives it the stand's seven apps —
-# the four lean tasks, Cells, the load page and the order page — captures the session as a stream-json transcript, counts its wrong
+# `escher-session mcp`, keeping each session it starts as a check under record/), gives it the stand's nine apps —
+# the four lean tasks, Cells, the load page, the order page, Circle Drawer and Node Graph — captures the session as a stream-json transcript, counts its wrong
 # calls and its calls per verb from the server's own tool_call span lines, judges the wrong calls against the
 # founder's bar, reads completion from the tool's own snapshot answers, reads that each started app left its kept
 # check, replays the check the agent wrote on a fresh server and writes a verdict. Four verbs, each printing JSON
@@ -17,7 +17,7 @@ TASKS=(stand)
 STATE_DIR=target/cold-agent
 BINARY=target/debug/escher-session
 read -r -d '' STAND_PROMPT <<'PROMPT' || true
-Use only your tools. The stand has seven apps: counter, flight booker, timer, CRUD, cells, the load page and the order page. Work on one app at a time: start it, reach its goal, take a snapshot of its final screen, then stop it before you start the next app.
+Use only your tools. The stand has nine apps: counter, flight booker, timer, CRUD, cells, the load page, the order page, circle drawer and node graph. Work on one app at a time: start it, reach its goal, take a snapshot of its final screen, then stop it before you start the next app.
 
 The goals:
 1. Counter: the display reads 3. Before acting, read its UI graph.
@@ -27,8 +27,10 @@ The goals:
 5. Cells: cell A0 holds 5, cell B1 holds the formula =A0*2 and reads 10, and cell Z25 holds the formula =B1+1 and reads 11. Before you stop it, run one visual lint of its screen. Do not ask the cells app for its UI graph or for what can be done on it, as both answers are very large.
 6. Load page: its resource is loaded and its message is shown.
 7. Order page: an order is placed and its message shows. Its first submit fails; read what that action caused to find out why, then fix it. Before you stop it, press its export control once.
+8. Circle drawer: add a circle to the drawing area, select that circle, and read the drawing area's canvas draw commands.
+9. Node graph: connect the Source output port to the Merge input B port by dragging so the graph holds 4 wires, and zoom in once.
 
-Finally, reply with a check as the LAST thing in your reply: one fenced ```json block holding a JSON array of steps, each {"tool": <a tool name without its server prefix>, "arguments": {...}, "expect": [texts]} ("arguments" and "expect" optional). Run in order on a fresh server, the steps must redo all seven tasks from fresh sessions, starting and stopping each app in turn; each app's part ends with a snapshot step whose "expect" lists texts from that screen which prove the task is done, before that app is stopped.
+Finally, reply with a check as the LAST thing in your reply: one fenced ```json block holding a JSON array of steps, each {"tool": <a tool name without its server prefix>, "arguments": {...}, "expect": [texts]} ("arguments" and "expect" optional). Run in order on a fresh server, the steps must redo all nine tasks from fresh sessions, starting and stopping each app in turn; each app's part ends with a snapshot step whose "expect" lists texts from that screen which prove the task is done, before that app is stopped.
 PROMPT
 
 usage() {
@@ -64,13 +66,13 @@ DONE = {
     "cells": (['GenericContainer "10" id="cell-B1"', 'GenericContainer "11" id="cell-Z25"'], []),
     "load": (['Paragraph "Loaded" id="load-done"'], []),
     "order": (['Paragraph "Order placed" id="order-status"'], []),
+    "circle-drawer": (['Image "Circle 1, 40 px" id="circle-canvas///c1" enabled selected'], []),
+    "node-graph": (['Unknown "nodes=4 wires=4 ', ' zoom=1.25" id="ng-status"'], []),
 }
 APPS = tuple(DONE)
 # The verbs whose accepted calls the verdict counts, each a capability the run must exercise at least once: the
-# visual lint, the screenshot and time passed, and 0.3.0's three carried reads, the UI graph, the actions and the
-# layout. `canvas` is not counted: no served app holds a canvas (Circle Drawer is held in process alone), so every
-# run would read capability-unused.
-COUNTED = ("lint", "screenshot", "advance", "graph", "actions", "layout")
+# visual lint, the screenshot, time passed, the UI graph, the actions, the layout, the canvas read and pointer drag.
+COUNTED = ("lint", "screenshot", "advance", "graph", "actions", "layout", "canvas", "drag")
 # The driver's eight refusal causes, in the schema's order. A refusal is counted by the closed cause word its command
 # span line records, which only an instance verb's call writes: a session verb the server refuses itself writes no
 # command line, so these counts read instance-verb refusals alone and may sum below refused_calls.
@@ -282,6 +284,26 @@ def list_opens(transcript, uses):
             if isinstance(changed, list) and any(
                     isinstance(node, dict) and node.get("role") == "ListBoxOption" and node.get("differs") == ["bounds"]
                     for node in changed):
+                count += 1
+    return count
+
+
+def virtual_node_acts(transcript, uses):
+    """The accepted acting tool calls targeting a virtual node (`///` in `id` or `to`). Never copies any argument or
+    id into the verdict or events."""
+    acting_tools = {PREFIX + verb for verb in ACTING}
+    count = 0
+    for record in transcript:
+        if record.get("type") != "user":
+            continue
+        for block in blocks(record, "tool_result"):
+            name, arguments = uses.get(block.get("tool_use_id"), (None, {}))
+            if name not in acting_tools or block.get("is_error") is True:
+                continue
+            target_id = arguments.get("id")
+            target_to = arguments.get("to")
+            if (isinstance(target_id, str) and "///" in target_id) or (
+                    isinstance(target_to, str) and "///" in target_to):
                 count += 1
     return count
 
@@ -522,8 +544,11 @@ def verdict(task, client_exit, root_name, binary):
         "graph_calls": accepted["graph"],
         "actions_calls": accepted["actions"],
         "layout_calls": accepted["layout"],
+        "canvas_calls": accepted["canvas"],
+        "drag_calls": accepted["drag"],
         "part_reads": part_reads(transcript, uses),
         "list_opens": list_opens(transcript, uses),
+        "virtual_node_acts": virtual_node_acts(transcript, uses),
         "refused_by_cause": by_cause,
         "caused_by_kind": caused_by_kind(transcript, uses),
         "recorded_sessions": recorded_sessions,
@@ -557,7 +582,8 @@ def verdict(task, client_exit, root_name, binary):
     if len(met) != len(APPS):
         reasons.append("task-unmet")
     if 0 in (v["lint_calls"], v["screenshot_calls"], v["advance_calls"], v["graph_calls"], v["actions_calls"],
-             v["layout_calls"], v["part_reads"], v["list_opens"]) or 0 in v["caused_by_kind"].values():
+             v["layout_calls"], v["canvas_calls"], v["drag_calls"], v["part_reads"], v["list_opens"],
+             v["virtual_node_acts"]) or 0 in v["caused_by_kind"].values():
         reasons.append("capability-unused")
     if not recording_kept:
         reasons.append("recording-not-kept")

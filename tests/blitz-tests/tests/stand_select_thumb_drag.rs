@@ -892,7 +892,7 @@ fn thumb_drag_crosses_the_unix_socket() {
         session_common::READY,
     )
     .expect("thumb drag socket host starts");
-    let _host = session_common::Host::new(started.child);
+    let mut host = session_common::Host::new(started.child);
 
     let mut direct = hold_stage(Arc::default(), true);
     let open_call = click("fx-long");
@@ -914,5 +914,10 @@ fn thumb_drag_crosses_the_unix_socket() {
     assert!(
         escher_driver::stop(&dir).is_ok(),
         "thumb drag socket host stops"
+    );
+    assert_eq!(
+        host.exit_code(),
+        Some(0),
+        "thumb drag socket host exits 0 after stop"
     );
 }

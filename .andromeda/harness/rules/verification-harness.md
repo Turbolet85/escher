@@ -19,8 +19,8 @@ Path-scoped rules for the agent-driven verification harness. Source: `.andromeda
 
 ## Cold-Agent Pipe (`scripts/cold-agent.sh`)
 - Run from repo root: `bash scripts/cold-agent.sh run stand` (`status`, `logs`, `cleanup`; `run counter` is a usage error; same `0/1/2/3` exit grammar as `agent-run`).
-- `run` launches one isolated live model session from an anonymous `mktemp -d` dir containing only an `mcp.json` registering the single stdio server `escher`.
-- Verdict (`target/cold-agent/verdict.json`) is `passed` only on positive evidence (exit `0`, successful result, isolated `mcp__escher__*` toolset, `counts_agree`); state lives solely in `target/cold-agent/` (`record/` `0700`, never printed/committed).
+- `run` launches one isolated live model session from an anonymous `mktemp -d` dir containing only an `mcp.json` registering stdio `escher` with one fixed 9-app stand prompt (incl. Circle Drawer, Node Graph) naming no slug or stand/canvas/virtual-node id.
+- Verdict (`target/cold-agent/verdict.json`) is `passed` only on positive evidence (exit `0`, isolated `mcp__escher__*`, `counts_agree`, 9 apps, `canvas`/`drag`/`virtual_node_acts`/`caused_by_kind`, replayed check); state in `target/cold-agent/` (`record/` `0700`, unprinted).
 
 ## In-Process `Harness` (`packages/blitz-test-harness`)
 - Constructors: `from_html`, `from_html_with`, `from_component`, `from_vdom`, and `from_component_alone` (single component under anonymous root); headless stand boots via `seven_guis::stand::{boot,boot_timer,boot_alone}`.

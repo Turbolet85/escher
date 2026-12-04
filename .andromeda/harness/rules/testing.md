@@ -29,7 +29,7 @@ Path-scoped rules for test files. Source: `.andromeda/test-plan.md` §2 §4 §5 
 - **Targeted / Workspace:** `cargo test -p blitz-tests --test {name}`, `cargo test -p {crate}`, or `cargo test --workspace --locked` (`bash .github/scripts/ci-leg.sh test`); full command index in `.andromeda/harness/docs/commands.md`.
 - **Agent-driven & Pre-push:** `bash scripts/agent-run.sh boot` (`run stand|all|session|{name}`); pre-push fast leg via `bash .github/scripts/ci-leg.sh fast` (fmt -> clippy -> test -> ci-scripts -> embolden).
 - **Cold-agent pipe (operator host only, never CI):** `bash scripts/cold-agent.sh run stand` after `cargo build --locked -p seven_guis --bin escher-session`; ignored benchmarks via `--release -- --ignored --nocapture`.
-- **Coverage floors:** `bash .github/scripts/ci-leg.sh coverage` (`cargo-llvm-cov`) enforces per-crate line floors (`escher-driver` 97%, `dioxus-native-dom` 83%, `blitz-test-harness`, etc.; perf budget §10 not yet set).
+- **Coverage floors:** `bash .github/scripts/ci-leg.sh coverage` (`cargo-llvm-cov`) enforces per-crate line floors (`escher-driver` 97%, `dioxus-native-dom` 83%, `blitz-test-harness`, etc.; perf budget §10 unset; hosts assert exit 0 after stop & <=5s daemon .profraw flush).
 
 ## Session Additions
 - Stand integration files named stand_*.rs are auto-discovered by test, stand-repeat, and agent-run.sh run stand; keep new stand tests out of ci-leg.sh's a11y leg unless testing WCAG/ARIA contracts (which requires lockstep STAND_REPEAT_NAMED and a11y count updates).

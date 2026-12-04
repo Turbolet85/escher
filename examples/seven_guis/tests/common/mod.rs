@@ -36,10 +36,30 @@ pub fn text(state_dir: &Path) -> &str {
 pub struct Host(pub std::process::Child);
 
 #[cfg(unix)]
+impl Host {
+    pub fn exit_code(&mut self) -> Option<i32> {
+        use std::time::{Duration, Instant};
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(status) = self.0.try_wait().expect("the host can be waited on") {
+                return status.code();
+            }
+            if Instant::now() >= deadline {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+#[cfg(unix)]
 impl Drop for Host {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        if self.0.try_wait().ok().flatten().is_none() {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
     }
 }
 
@@ -331,8 +351,10 @@ impl Speaker {
 
 impl Drop for Speaker {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if self.child.try_wait().ok().flatten().is_none() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
     }
 }
 
@@ -352,12 +374,39 @@ pub struct Started {
 }
 
 #[cfg(unix)]
+fn wait_pid_exit(pid: u64) {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let pid = pid.to_string();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let alive = Command::new("kill")
+            .args(["-0", &pid])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        if !alive || Instant::now() >= deadline {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(unix)]
 impl Drop for Started {
     fn drop(&mut self) {
         if !self.dir.exists() {
+            if let Some(pid) = self.pid {
+                wait_pid_exit(pid);
+            }
             return;
         }
         if escher_driver::stop(&self.dir).is_ok() {
+            if let Some(pid) = self.pid {
+                wait_pid_exit(pid);
+            }
             return;
         }
         if let Some(pid) = self.pid {

@@ -1016,3 +1016,192 @@ fn host_flow(name: &str, record: bool) {
         let _ = std::fs::remove_dir_all(&kept);
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn served_canvas_apps_log_no_virtual_node_id_or_name_at_trace() {
+    use std::process::{Command, Stdio};
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    use common::{Host, clear, drain, found, stamped_lines, state_dir};
+    use escher_driver::{ArgValue, Call, attach, call, stop};
+
+    const READY: Duration = Duration::from_secs(60);
+
+    let text = |value: &str| ArgValue::Text(value.to_string());
+    let run_app = |dir_name: &str, app: &str, calls: &[Call], needles: &[&str]| -> Vec<String> {
+        let dir = state_dir(dir_name);
+        clear(&dir);
+        let mut host = Host(
+            Command::new(BINARY)
+                .args(["serve", app, "--session"])
+                .arg(&dir)
+                .env("RUST_LOG", "trace")
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("the binary spawns"),
+        );
+        let stdout = drain(host.0.stdout.take().expect("stdout is piped"));
+        let stderr = drain(host.0.stderr.take().expect("stderr is piped"));
+
+        let deadline = Instant::now() + READY;
+        while attach(&dir).is_err() {
+            let exited = host.0.try_wait().expect("the host can be waited on");
+            assert!(
+                exited.is_none(),
+                "{app}: the host exited before it answered"
+            );
+            assert!(
+                Instant::now() < deadline,
+                "{app}: the host answers within the bound"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        let answers: Vec<String> = calls
+            .iter()
+            .enumerate()
+            .map(|(sent, call_sent)| {
+                let answer = call(&dir, call_sent).expect("the host answers the call");
+                assert!(answer.accepted, "{app}: call {sent} ran");
+                answer.json
+            })
+            .collect();
+
+        stop(&dir).expect("the session stops");
+        assert_eq!(
+            host.exit_code(),
+            Some(0),
+            "{app}: the host exits 0 after stop"
+        );
+        let stdout = stdout
+            .join()
+            .expect("the stdout reader ends")
+            .expect("stdout is read to its end");
+        let stderr = stderr
+            .join()
+            .expect("the stderr reader ends")
+            .expect("stderr is read to its end");
+        let stderr = String::from_utf8_lossy(&stderr);
+
+        assert!(
+            stdout.is_empty(),
+            "{app}: the host wrote {} bytes to stdout",
+            stdout.len()
+        );
+        assert!(!dir.exists(), "{app}: stop leaves no state directory");
+        let lines = stamped_lines(&stderr);
+        let command_spans = stderr
+            .lines()
+            .filter(|line| line.contains(" escher_driver ") && line.contains(" span=\"command\""))
+            .count();
+        assert_eq!(
+            command_spans,
+            calls.len(),
+            "{app}: {command_spans} command-span lines for {} calls sent",
+            calls.len()
+        );
+        let needle_strings: Vec<String> = needles.iter().map(|s| (*s).to_string()).collect();
+        let leaked = found(&stderr, &needle_strings);
+        assert!(
+            leaked == 0,
+            "{app}: {leaked} of {} virtual-node needles found in {lines} stderr lines",
+            needle_strings.len()
+        );
+        answers
+    };
+
+    let cd_calls = [
+        Call {
+            verb: "click".to_string(),
+            args: vec![("id".to_string(), text("circle-canvas"))],
+        },
+        Call {
+            verb: "advance".to_string(),
+            args: vec![("ms".to_string(), ArgValue::Number(1000))],
+        },
+        Call {
+            verb: "snapshot".to_string(),
+            args: Vec::new(),
+        },
+        Call {
+            verb: "click".to_string(),
+            args: vec![("id".to_string(), text("circle-canvas///c1"))],
+        },
+        Call {
+            verb: "snapshot".to_string(),
+            args: Vec::new(),
+        },
+        Call {
+            verb: "canvas".to_string(),
+            args: vec![("id".to_string(), text("circle-canvas"))],
+        },
+        Call {
+            verb: "canvas".to_string(),
+            args: vec![
+                ("id".to_string(), text("circle-canvas")),
+                ("full".to_string(), ArgValue::Flag(true)),
+            ],
+        },
+    ];
+    let cd_needles = ["circle-canvas///c1", "Circle 1, 40 px"];
+    let cd_answers = run_app("hl-cd", "circle-drawer", &cd_calls, &cd_needles);
+    assert!(
+        cd_needles.iter().all(|n| cd_answers[4].contains(n))
+            && cd_answers[5].starts_with(r#"{"canvas":true,"#)
+            && cd_answers[6].starts_with(r#"{"canvas":true,"#),
+        "circle-drawer answers hold the virtual-node needles and canvas reads"
+    );
+
+    let ng_calls = [
+        Call {
+            verb: "snapshot".to_string(),
+            args: Vec::new(),
+        },
+        Call {
+            verb: "drag".to_string(),
+            args: vec![
+                ("id".to_string(), text("ng-canvas///port-src-out")),
+                ("to".to_string(), text("ng-canvas///port-merge-in-b")),
+            ],
+        },
+        Call {
+            verb: "click".to_string(),
+            args: vec![("id".to_string(), text("ng-zoom-in"))],
+        },
+        Call {
+            verb: "snapshot".to_string(),
+            args: Vec::new(),
+        },
+        Call {
+            verb: "canvas".to_string(),
+            args: vec![("id".to_string(), text("ng-canvas"))],
+        },
+        Call {
+            verb: "canvas".to_string(),
+            args: vec![
+                ("id".to_string(), text("ng-canvas")),
+                ("full".to_string(), ArgValue::Flag(true)),
+            ],
+        },
+    ];
+    let ng_needles = [
+        "ng-canvas///node-src",
+        "ng-canvas///port-src-out",
+        "ng-canvas///port-merge-in-b",
+        "Source node",
+        "Source output port",
+        "Merge input B port",
+    ];
+    let ng_answers = run_app("hl-ng", "node-graph", &ng_calls, &ng_needles);
+    assert!(
+        ng_needles.iter().all(|n| ng_answers[0].contains(n))
+            && ng_answers[3].contains("wires=4")
+            && ng_answers[4].starts_with(r#"{"canvas":true,"#)
+            && ng_answers[5].starts_with(r#"{"canvas":true,"#),
+        "node-graph answers hold the virtual-node needles and canvas reads"
+    );
+}

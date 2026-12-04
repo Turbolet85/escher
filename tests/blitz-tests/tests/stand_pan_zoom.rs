@@ -872,7 +872,7 @@ fn pan_zoom_crosses_the_unix_socket() {
         session_common::READY,
     )
     .expect("pan-zoom socket host starts");
-    let _host = session_common::Host::new(started.child);
+    let mut host = session_common::Host::new(started.child);
 
     let mut direct = hold_pan_zoom(true);
     let zoom_call = click("pz-zoom-in");
@@ -923,5 +923,10 @@ fn pan_zoom_crosses_the_unix_socket() {
     assert!(
         escher_driver::stop(&dir).is_ok(),
         "pan-zoom socket host stops"
+    );
+    assert_eq!(
+        host.exit_code(),
+        Some(0),
+        "pan-zoom socket host exits 0 after stop"
     );
 }

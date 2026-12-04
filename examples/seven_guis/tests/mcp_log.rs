@@ -418,3 +418,90 @@ fn mcp_flow(record: Option<&std::path::Path>) {
         );
     }
 }
+
+#[test]
+fn canvas_apps_driven_through_mcp_log_no_virtual_node_id_or_name_at_trace() {
+    let mut command = Command::new(BINARY);
+    command.arg("mcp").env("RUST_LOG", "trace");
+    let mut speaker = Speaker::spawn(command);
+    speaker.send(
+        br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"#,
+    );
+    let _ = speaker.reply();
+
+    let calls = [
+        ("start", r#"{"app":"circle-drawer"}"#),
+        ("click", r#"{"id":"circle-canvas"}"#),
+        ("advance", r#"{"ms":1000}"#),
+        ("snapshot", "{}"),
+        ("click", r#"{"id":"circle-canvas///c1"}"#),
+        ("snapshot", "{}"),
+        ("canvas", r#"{"id":"circle-canvas"}"#),
+        ("canvas", r#"{"id":"circle-canvas","full":true}"#),
+        ("stop", "{}"),
+        ("start", r#"{"app":"node-graph"}"#),
+        ("snapshot", "{}"),
+        (
+            "drag",
+            r#"{"id":"ng-canvas///port-src-out","to":"ng-canvas///port-merge-in-b"}"#,
+        ),
+        ("click", r#"{"id":"ng-zoom-in"}"#),
+        ("snapshot", "{}"),
+        ("canvas", r#"{"id":"ng-canvas"}"#),
+        ("canvas", r#"{"id":"ng-canvas","full":true}"#),
+        ("stop", "{}"),
+    ];
+    let mut replies = Vec::new();
+    for (index, (name, arguments)) in calls.iter().enumerate() {
+        speaker.send(tool_call(index as u32 + 2, name, arguments).as_bytes());
+        let reply = speaker.reply();
+        assert!(
+            reply.ends_with(r#""isError":false}}"#),
+            "call {index}: accepted"
+        );
+        replies.push(reply);
+    }
+
+    let cd_needles = ["circle-canvas///c1", "Circle 1, 40 px"];
+    let ng_needles = [
+        "ng-canvas///node-src",
+        "ng-canvas///port-src-out",
+        "ng-canvas///port-merge-in-b",
+        "Source node",
+        "Source output port",
+        "Merge input B port",
+    ];
+    let cd_snap = string_at(&replies[5], "text").expect("circle-drawer snapshot text");
+    let ng_snap0 = string_at(&replies[10], "text").expect("node-graph initial snapshot text");
+    let ng_snap1 = string_at(&replies[13], "text").expect("node-graph updated snapshot text");
+    assert!(
+        cd_needles.iter().all(|n| cd_snap.contains(n))
+            && ng_needles.iter().all(|n| ng_snap0.contains(n))
+            && ng_snap1.contains("wires=4"),
+        "the replies hold the virtual-node needles the absences read below are of"
+    );
+    assert!(
+        string_at(&replies[6], "text").is_some_and(|t| t.starts_with(r#"{"canvas":true,"#))
+            && string_at(&replies[7], "text").is_some_and(|t| t.starts_with(r#"{"canvas":true,"#))
+            && string_at(&replies[14], "text").is_some_and(|t| t.starts_with(r#"{"canvas":true,"#))
+            && string_at(&replies[15], "text").is_some_and(|t| t.starts_with(r#"{"canvas":true,"#)),
+        "the canvas replies hold canvas:true"
+    );
+
+    let spoke = speaker.close();
+    assert_eq!(spoke.status, Some(0), "closing stdin ends the process");
+    assert!(spoke.stdout.is_empty(), "no stdout lines past the replies");
+    let stderr = String::from_utf8_lossy(&spoke.stderr);
+    let lines = stamped_lines(&stderr);
+    let needles: Vec<String> = cd_needles
+        .iter()
+        .chain(&ng_needles)
+        .map(|s| (*s).to_string())
+        .collect();
+    let leaked = found(&stderr, &needles);
+    assert!(
+        leaked == 0,
+        "{leaked} of {} virtual-node needles found in {lines} stderr lines",
+        needles.len()
+    );
+}

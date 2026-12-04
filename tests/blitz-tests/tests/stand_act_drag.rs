@@ -781,7 +781,7 @@ fn drag_crosses_the_unix_socket() {
         session_common::READY,
     )
     .expect("drag socket host starts");
-    let _host = session_common::Host::new(started.child);
+    let mut host = session_common::Host::new(started.child);
 
     let mut direct = hold_stage(Log::default(), false, true);
     let accepted_call = drag_to_steps("src", "dst", 3);
@@ -803,4 +803,9 @@ fn drag_crosses_the_unix_socket() {
     );
 
     assert!(escher_driver::stop(&dir).is_ok(), "drag socket host stops");
+    assert_eq!(
+        host.exit_code(),
+        Some(0),
+        "drag socket host exits 0 after stop"
+    );
 }

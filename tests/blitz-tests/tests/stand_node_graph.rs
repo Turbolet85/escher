@@ -930,7 +930,7 @@ fn node_graph_unix_socket_round_trip() {
         session_common::READY,
     )
     .expect("node-graph socket host starts");
-    let _host = session_common::Host::new(started.child);
+    let mut host = session_common::Host::new(started.child);
 
     let mut direct = hold_node_graph(true);
     let calls = [
@@ -955,5 +955,10 @@ fn node_graph_unix_socket_round_trip() {
     assert!(
         escher_driver::stop(&dir).is_ok(),
         "node-graph socket host stops"
+    );
+    assert_eq!(
+        host.exit_code(),
+        Some(0),
+        "node-graph socket host exits 0 after stop"
     );
 }

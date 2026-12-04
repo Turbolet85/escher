@@ -872,7 +872,11 @@ fn the_same_caused_crosses_the_session_socket() {
             );
         }
         assert!(stop(&dir).is_ok(), "{mode}: the host stops");
-        host.kill();
+        assert_eq!(
+            host.exit_code(),
+            Some(0),
+            "{mode}: the host exits 0 after stop"
+        );
     }
 }
 

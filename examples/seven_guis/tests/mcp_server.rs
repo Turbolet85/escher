@@ -640,3 +640,61 @@ fn a_drag_reads_the_same_through_mcp_and_the_command_line() {
         through_command_line.len()
     );
 }
+
+#[test]
+fn the_mcp_role_drives_circle_drawer_and_node_graph() {
+    let mut speaker = mcp();
+
+    accepted(&mut speaker, 1, "start", r#"{"app":"circle-drawer"}"#);
+    accepted(&mut speaker, 2, "click", r#"{"id":"circle-canvas"}"#);
+    accepted(&mut speaker, 3, "advance", r#"{"ms":1000}"#);
+    let cd_snap1 = accepted(&mut speaker, 4, "snapshot", "{}");
+    assert!(
+        cd_snap1.contains(r#"Image "Circle 1, 40 px" id="circle-canvas///c1""#),
+        "circle-drawer snapshot through mcp lists the created circle"
+    );
+    accepted(&mut speaker, 5, "click", r#"{"id":"circle-canvas///c1"}"#);
+    let cd_snap2 = accepted(&mut speaker, 6, "snapshot", "{}");
+    assert!(
+        cd_snap2.contains(r#"Image "Circle 1, 40 px" id="circle-canvas///c1" enabled selected"#),
+        "circle-drawer virtual-node click through mcp selects the circle"
+    );
+    let cd_canvas = accepted(&mut speaker, 7, "canvas", r#"{"id":"circle-canvas"}"#);
+    assert!(
+        cd_canvas.starts_with(r#"{"canvas":true,"#),
+        "circle-drawer canvas through mcp answers canvas:true"
+    );
+    accepted(&mut speaker, 8, "stop", "{}");
+
+    accepted(&mut speaker, 9, "start", r#"{"app":"node-graph"}"#);
+    let ng_snap0 = accepted(&mut speaker, 10, "snapshot", "{}");
+    assert!(
+        ng_snap0.contains("ng-canvas///node-src")
+            && ng_snap0.contains("ng-canvas///port-src-out")
+            && ng_snap0.contains("wires=3"),
+        "node-graph snapshot through mcp lists its virtual nodes and initial wires"
+    );
+    accepted(
+        &mut speaker,
+        11,
+        "drag",
+        r#"{"id":"ng-canvas///port-src-out","to":"ng-canvas///port-merge-in-b"}"#,
+    );
+    accepted(&mut speaker, 12, "click", r#"{"id":"ng-zoom-in"}"#);
+    let ng_snap1 = accepted(&mut speaker, 13, "snapshot", "{}");
+    assert!(
+        ng_snap1.contains(r#"Unknown "nodes=4 wires=4 "#)
+            && ng_snap1.contains(r#" zoom=1.25" id="ng-status""#),
+        "node-graph drag and zoom through mcp reach 4 wires and zoom=1.25"
+    );
+    let ng_canvas = accepted(&mut speaker, 14, "canvas", r#"{"id":"ng-canvas"}"#);
+    assert!(
+        ng_canvas.starts_with(r#"{"canvas":true,"#),
+        "node-graph canvas through mcp answers canvas:true"
+    );
+    accepted(&mut speaker, 15, "stop", "{}");
+
+    let spoke = speaker.close();
+    assert_eq!(spoke.status, Some(0), "the mcp role ends with status 0");
+    assert!(spoke.stdout.is_empty(), "no line past the replies");
+}

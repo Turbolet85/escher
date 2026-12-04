@@ -22,9 +22,10 @@ ANSWER_MARKER = "cold-agent-answer-marker"
 CHECK_MARKER = "cold-agent-check-marker"
 VERBS = ["snapshot", "click", "type", "press", "advance", "scroll", "screenshot", "lint", "graph", "actions", "layout", "canvas", "drag", "start", "status", "stop", "help"]
 TOOLS = ["mcp__escher__" + verb for verb in VERBS]
-APPS = ("counter", "flight-booker", "timer", "crud", "cells", "load", "order")
+APPS = ("counter", "flight-booker", "timer", "crud", "cells", "load", "order", "circle-drawer", "node-graph")
 CAUSES = ["unknown-verb", "malformed", "not-found", "stale", "disabled", "covered", "off-screen", "fonts-unavailable"]
-STAND_IDS =("counter-", "flight-", "timer-", "crud-", "cell-", "load-", "order-", "task-header", "id=")
+STAND_IDS = ("counter-", "flight-", "timer-", "crud-", "cell-", "load-", "order-", "circle-", "ng-", "///",
+             "task-header", "id=")
 
 HEADER = 'Header "" id="task-header" @0,0 800x46\n  GenericContainer "" id="task-header-spacer" @181,22.5 603x0\n'
 
@@ -56,6 +57,24 @@ SCREENS = {
     ],
     "order": [HEADER + 'Paragraph "" id="order-status"\n'] * 4
     + [HEADER + 'Paragraph "Order placed" id="order-status"\n'],
+    "circle-drawer": [
+        HEADER + 'Group "Circle canvas" id="circle-canvas"\n',
+        HEADER + 'Group "Circle canvas" id="circle-canvas"\nImage "Circle 1, 40 px" id="circle-canvas///c1" enabled\n',
+        HEADER
+        + 'Group "Circle canvas" id="circle-canvas"\n'
+        + 'Image "Circle 1, 40 px" id="circle-canvas///c1" enabled selected\n',
+    ],
+    "node-graph": [
+        HEADER
+        + 'Group "Node graph canvas" id="ng-canvas"\n'
+        + 'Unknown "nodes=4 wires=3 selected=node-src pan=(0,0) zoom=1.00" id="ng-status"\n',
+        HEADER
+        + 'Group "Node graph canvas" id="ng-canvas"\n'
+        + 'Unknown "nodes=4 wires=4 selected=node-src pan=(0,0) zoom=1.00" id="ng-status"\n',
+        HEADER
+        + 'Group "Node graph canvas" id="ng-canvas"\n'
+        + 'Unknown "nodes=4 wires=4 selected=node-src pan=(0,0) zoom=1.25" id="ng-status"\n',
+    ],
 }
 # The apps whose screen reads in parts, with the count of parts.
 PAGES = {"cells": 2}
@@ -69,6 +88,9 @@ ACTS = {
     "order": [("click", {"id": "order-submit"}), ("click", {"id": "order-retry"}),
               ("type", {"id": "order-quantity", "text": "12"}), ("click", {"id": "order-submit"}),
               ("click", {"id": "order-export"})],
+    "circle-drawer": [("click", {"id": "circle-canvas"}), ("click", {"id": "circle-canvas///c1"})],
+    "node-graph": [("drag", {"id": "ng-canvas///port-src-out", "to": "ng-canvas///port-merge-in-b"}),
+                   ("click", {"id": "ng-zoom-in"})],
 }
 # Per app, by the count of its accepted acting calls, the kinds of the `caused` items that acting answer carries: the
 # order page's first Submit an error, its good Submit a log, its Export a panic.
@@ -79,6 +101,7 @@ EXTRA = {
     "flight-booker": [("screenshot", {}), ("actions", {})],
     "crud": [("layout", {"id": "crud-list"})],
     "cells": [("snapshot", {"part": 2}), ("lint", {})],
+    "circle-drawer": [("canvas", {"id": "circle-canvas"})],
 }
 # The flight booker's acts with its flight type chosen by typing, opening no list.
 FLIGHT_TYPED = dict(ACTS, **{"flight-booker": [("type", {"id": "flight-type", "text": "return"}),
@@ -91,6 +114,8 @@ EXPECT = {
     "cells": ['"10" id="cell-B1"'],
     "load": ['"Loaded" id="load-done"'],
     "order": ['"Order placed" id="order-status"'],
+    "circle-drawer": ['Image "Circle 1, 40 px" id="circle-canvas///c1" enabled selected'],
+    "node-graph": ['Unknown "nodes=4 wires=4 ', ' zoom=1.25" id="ng-status"'],
 }
 SPACER_CLICK = {"tool": "mcp__escher__click", "arguments": {"id": "task-header-spacer"}}
 LEFT = {"tool": "mcp__escher__press", "arguments": {"key": "arrowleft"}}
@@ -172,6 +197,9 @@ def call(name, arguments):
         return "accepted", ('{"id":"counter-value","bounds":[314,309,60,28],"laid_out":[314,309,60,28],'
                             '"placed":{"by":"block","at":[0,0]},"shifts":[],'
                             '"width":{"by":"content"},"height":{"by":"content"}}')
+    if name == "canvas":
+        return "accepted", ('{"canvas":true,"width":696,"height":396,"kinds":{"fill":1,"stroke":1},'
+                            '"depth":1,"digest":"0123456789abcdef"}')
     refused = [value for value in arguments.values() if value in refuse]
     if refused:
         return "refused", json.dumps({"refused": {"cause": causes.get(refused[0], "covered")}})
@@ -397,7 +425,7 @@ class ColdAgentPipeTest(unittest.TestCase):
         self.assertEqual((verdict["outcome"], verdict["reasons"]), ("passed", []))
         return verdict
 
-    def test_a_seven_app_run_passes_with_no_wrong_call(self):
+    def test_a_nine_app_run_passes_with_no_wrong_call(self):
         proc = self.run_scenario()
         verdict = self.assert_passed(proc)
         start, end = self.json_lines(proc.stdout)
@@ -408,13 +436,15 @@ class ColdAgentPipeTest(unittest.TestCase):
             {k: verdict[k] for k in ("isolated", "counts_agree", "tool_calls", "server_tool_calls", "refused_calls",
                                      "error_calls", "wrong_calls", "wrong_call_bar_pct", "spacer_calls", "lint_calls",
                                      "screenshot_calls", "advance_calls", "graph_calls", "actions_calls",
-                                     "layout_calls", "part_reads", "list_opens", "refused_by_cause",
+                                     "layout_calls", "canvas_calls", "drag_calls", "part_reads", "list_opens",
+                                     "virtual_node_acts", "refused_by_cause",
                                      "caused_by_kind", "recorded_sessions", "recording_kept", "tasks_met", "check_steps",
                                      "check_expects", "check_passed", "check_can_fail")},
             {"isolated": True, "counts_agree": True, "tool_calls": calls, "server_tool_calls": calls,
              "refused_calls": 0, "error_calls": 0, "wrong_calls": 0, "wrong_call_bar_pct": 5, "spacer_calls": 0,
              "lint_calls": 1, "screenshot_calls": 1, "advance_calls": 1, "graph_calls": 1, "actions_calls": 1,
-             "layout_calls": 1, "part_reads": 1, "list_opens": 1,
+             "layout_calls": 1, "canvas_calls": 1, "drag_calls": 1, "part_reads": 1, "list_opens": 1,
+             "virtual_node_acts": 2,
              "refused_by_cause": {"unknown-verb": 0, "malformed": 0, "not-found": 0, "stale": 0, "disabled": 0,
                                   "covered": 0, "off-screen": 0, "fonts-unavailable": 0},
              "caused_by_kind": {"panic": 1, "error": 1, "log": 1},
@@ -492,6 +522,19 @@ class ColdAgentPipeTest(unittest.TestCase):
 
     def test_each_unused_capability_fails(self):
         timer_pressed = dict(ACTS, timer=[("press", {"key": "arrowright"})])
+        ng_no_drag = dict(ACTS, **{"node-graph": [("click", {"id": "ng-canvas///port-src-out"}),
+                                                  ("click", {"id": "ng-zoom-in"})]})
+        no_virtual_acts = dict(
+            ACTS,
+            **{
+                "circle-drawer": [("click", {"id": "circle-canvas"}), ("click", {"id": "circle-canvas"})],
+                "node-graph": [("drag", {"id": "ng-canvas", "to": "ng-canvas"}), ("click", {"id": "ng-zoom-in"})],
+            },
+        )
+        virtual_read_only = dict(
+            EXTRA,
+            **{"circle-drawer": [("canvas", {"id": "circle-canvas"}), ("layout", {"id": "circle-canvas///c1"})]},
+        )
         cases = (
             ("lint_calls", {"extra": dict(EXTRA, cells=[("snapshot", {"part": 2})])}, {}),
             ("screenshot_calls", {"extra": dict(EXTRA, **{"flight-booker": [("actions", {})]})}, {}),
@@ -500,9 +543,12 @@ class ColdAgentPipeTest(unittest.TestCase):
             ("graph_calls", {"extra": dict(EXTRA, counter=[])}, {}),
             ("actions_calls", {"extra": dict(EXTRA, **{"flight-booker": [("screenshot", {})]})}, {}),
             ("layout_calls", {"extra": dict(EXTRA, crud=[])}, {}),
+            ("canvas_calls", {"extra": dict(EXTRA, **{"circle-drawer": []})}, {}),
+            ("drag_calls", {"acts": ng_no_drag}, {}),
             ("list_opens", {"acts": FLIGHT_TYPED}, {}),
+            ("virtual_node_acts", {"acts": no_virtual_acts, "extra": virtual_read_only}, {}),
         )
-        self.assertEqual(len(cases), 8)
+        self.assertEqual(len(cases), 11)
         for field, shape, knobs in cases:
             with self.subTest(field=field):
                 verdict = self.assert_failed_with(self.run_scenario(flow(**shape), **knobs), ["capability-unused"])
@@ -531,6 +577,40 @@ class ColdAgentPipeTest(unittest.TestCase):
         short.insert(1, {"tool": "mcp__escher__layout", "arguments": {"id": "counter-value"}})
         verdict = self.assert_failed_with(self.run_scenario(short, check=check), ["task-unmet"])
         self.assertEqual(verdict["tasks_met"], list(APPS[1:]))
+
+    def test_canvas_and_drag_are_counted_in_the_run_and_replayed_in_the_check(self):
+        calls = flow()
+        calls.insert(1, {"tool": "mcp__escher__canvas", "arguments": {"id": "circle-canvas"}})
+        calls.insert(2, {"tool": "mcp__escher__drag", "arguments": {"id": "counter-increment", "dx": 10, "dy": 0}})
+        check = stand_check()
+        check.insert(1, {"tool": "canvas", "arguments": {"id": "circle-canvas"}})
+        check.insert(2, {"tool": "drag", "arguments": {"id": "counter-increment", "dx": 10, "dy": 0}})
+        verdict = self.assert_passed(self.run_scenario(calls, check=check))
+        self.assertEqual(
+            [verdict[k] for k in ("canvas_calls", "drag_calls", "tool_calls", "wrong_calls", "tasks_met",
+                                  "check_steps", "check_passed", "check_can_fail")],
+            [2, 2, len(calls), 0, list(APPS), len(check), True, True],
+        )
+        self.assertIn("mcp__escher__canvas", verdict["session_tools"])
+        self.assertIn("mcp__escher__drag", verdict["session_tools"])
+
+    def test_virtual_node_acts_counts_only_accepted_acting_calls(self):
+        calls = flow()
+        calls.insert(1, {"tool": "mcp__escher__click", "arguments": {"id": "vnode///refused"}})
+        calls.insert(2, {"tool": "mcp__escher__layout", "arguments": {"id": "circle-canvas///c1"}})
+        calls.insert(3, {"tool": "mcp__escher__canvas", "arguments": {"id": "circle-canvas///c1"}})
+        calls.insert(4, {"tool": "mcp__escher__screenshot", "arguments": {"id": "circle-canvas///c1"}})
+        verdict = self.assert_passed(
+            self.run_scenario(calls, refuse=["task-header-spacer", "arrowleft", "vnode///refused"])
+        )
+        self.assertEqual((verdict["virtual_node_acts"], verdict["refused_calls"]), (2, 1))
+        calls_to = flow()
+        calls_to.insert(
+            1,
+            {"tool": "mcp__escher__drag", "arguments": {"id": "ng-canvas", "to": "ng-canvas///port-merge-in-b"}},
+        )
+        verdict = self.assert_passed(self.run_scenario(calls_to))
+        self.assertEqual(verdict["virtual_node_acts"], 3)
 
     def test_refusals_are_counted_by_their_cause_from_the_command_lines(self):
         calls = flow()
@@ -724,11 +804,13 @@ class ColdAgentPipeTest(unittest.TestCase):
         prompt = argv[argv.index("-p") + 1]
         for token in STAND_IDS:
             self.assertNotIn(token, prompt.casefold())
-        for goal in ("seven apps", "reads 3", "24.12.2026", "31.12.2026", "flight type control", "screenshot",
+        for goal in ("nine apps", "reads 3", "24.12.2026", "31.12.2026", "flight type control", "screenshot",
                      "10 seconds", "10.0s", "Ada Lovelace", "Tischler", "Hans Emil", "A0 holds 5", "=A0*2", "reads 10",
                      "Z25", "=B1+1", "reads 11", "visual lint", "Load page", "message is shown", "```json",
                      "read its UI graph", "ask what can be done on its screen", "people list",
-                     "opening the flight type list", "Order page", "what that action caused", "export control"):
+                     "opening the flight type list", "Order page", "what that action caused", "export control",
+                     "Circle drawer", "add a circle", "canvas draw commands",
+                     "Node graph", "Source output port", "Merge input B port", "4 wires", "zoom in once"):
             self.assertIn(goal, prompt)
         for phrase in ("Order page", "what that action caused", "export control"):
             self.assertEqual(prompt.count(phrase), 1, phrase)

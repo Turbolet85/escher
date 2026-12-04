@@ -1,8 +1,8 @@
-//! The headless stand: mounts one of the lean four 7GUIs tasks, Cells, Circle Drawer, the load
-//! page or the order page inside the stand's `TaskShell` chrome with no window and no GPU, at one pinned viewport, with the
-//! bundled DejaVu Sans, building a fresh document per boot. Every boot is offline but the load
-//! page's, whose one stylesheet an in-process stand-in answers after 200 ms from a thread of its
-//! own, reaching no network.
+//! The headless stand: mounts one of the lean four 7GUIs tasks, Cells, Circle Drawer, Node
+//! Graph, the load page or the order page inside the stand's `TaskShell` chrome with no window and
+//! no GPU, at one pinned viewport, with the bundled DejaVu Sans, building a fresh document per
+//! boot. Every boot is offline but the load page's, whose one stylesheet an in-process stand-in
+//! answers after 200 ms from a thread of its own, reaching no network.
 
 use std::sync::Arc;
 use std::thread;
@@ -267,8 +267,7 @@ fn order_root() -> Element {
     }
 }
 
-/// Boot Circle Drawer in a fresh document, offline, its drawing area a canvas painted from
-/// Rust. In process only: no `escher-session` role serves it.
+/// Boot Circle Drawer in a fresh document, offline, its drawing area a canvas painted from Rust.
 pub fn boot_circle_drawer(options: HarnessOptions) -> Harness<DioxusDocument> {
     Harness::from_vdom(VirtualDom::new(circle_drawer_root), options)
 }
@@ -277,8 +276,7 @@ fn circle_drawer_root() -> Element {
     task_in_shell(Task::CircleDrawer, EventHandler::new(|_| {}))
 }
 
-/// Boot the node-graph stand app in a fresh document, offline, its graph canvas painted from
-/// Rust. In process only: no `escher-session` role serves it.
+/// Boot the node-graph stand app in a fresh document, offline, its graph canvas painted from Rust.
 pub fn boot_node_graph(options: HarnessOptions) -> Harness<DioxusDocument> {
     Harness::from_vdom(VirtualDom::new(node_graph_root), options)
 }
