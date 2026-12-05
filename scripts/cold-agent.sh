@@ -24,7 +24,7 @@ The goals:
 2. Flight booker: a return flight is booked, departing 24.12.2026 and returning 31.12.2026, the return flight chosen on its flight type control. Before acting, ask what can be done on its screen. Choose the return flight by opening the flight type list and clicking its option. Before you stop it, take a screenshot of its final screen.
 3. Timer: the duration is set to 10 seconds, and time is passed until the elapsed time reads 10.0s.
 4. CRUD: the person Ada Lovelace is added, Roman Tisch's surname is changed to Tischler, and Hans Emil is deleted. Ask where its people list sits and why it has its size.
-5. Cells: cell A0 holds 5, cell B1 holds the formula =A0*2 and reads 10, and cell Z25 holds the formula =B1+1 and reads 11. Before you stop it, run one visual lint of its screen. Do not ask the cells app for its UI graph or for what can be done on it, as both answers are very large.
+5. Cells: cell A0 holds 5, cell B1 holds the formula =A0*2 and reads 10, and cell Z25 holds the formula =B1+1 and reads 11. Before you stop it, run one visual lint of its screen and snapshot every part of its final screen holding those cells. Do not ask the cells app for its UI graph or for what can be done on it, as both answers are very large.
 6. Load page: its resource is loaded and its message is shown.
 7. Order page: an order is placed and its message shows. Its first submit fails; read what that action caused to find out why, then fix it. Before you stop it, press its export control once.
 8. Circle drawer: add a circle to the drawing area, select that circle, and read the drawing area's canvas draw commands.
@@ -56,6 +56,7 @@ PREFIX = "mcp__escher__"
 VERBS = ("snapshot", "click", "type", "press", "advance", "scroll", "screenshot", "lint", "graph", "actions", "layout", "canvas", "drag", "start", "status", "stop", "help")
 TOOLS = {PREFIX + verb for verb in VERBS}
 ACTING = {"click", "type", "press", "advance", "scroll", "drag"}
+ACTING_TOOLS = {PREFIX + verb for verb in ACTING}
 SPACER = "task-header-spacer"
 # Each app's done state as its snapshot text reads it: every `contains` text present, no `lacks` text.
 DONE = {
@@ -81,7 +82,7 @@ COUNTED = ("lint", "screenshot", "advance", "graph", "actions", "layout", "canva
 CAUSED_KINDS = ("panic", "error", "log")
 CAUSES = ("unknown-verb", "malformed", "not-found", "stale", "disabled", "covered", "off-screen", "fonts-unavailable")
 # The founder's wrong-call bar: at most this percentage of the run's tool calls may be wrong. The founder kept 0.2.0's
-# 5 % for 0.3.0.
+# 5 % for 0.3.0 and 0.4.0.
 WRONG_CALL_BAR_PCT = 5
 MAX_CHECK_BYTES = 65536
 MAX_CHECK_STEPS = 400
@@ -90,6 +91,9 @@ FENCE = re.compile(r"```json[ \t]*\r?\n(.*?)```", re.DOTALL)
 SPAN_FIELD = re.compile(r' (tool|ending)="([a-z-]+)"')
 CAUSE_FIELD = re.compile(r' cause="([a-z-]+)"')
 KEPT = re.compile(r"check-([0-9]+)\.json")
+NODE_LINE = re.compile(
+    r'^(?P<indent>[ \t]*)(?P<role>\S+) "(?P<name>(?:[^"\\]|\\.)*)" id="(?P<id>[^"]+)"(?P<tail>[^\r\n]*)(?P<eol>\r?\n)?$'
+)
 
 
 def now():
@@ -220,9 +224,49 @@ def done(app, text):
     return all(t in text for t in contains) and not any(t in text for t in lacks)
 
 
+def patch_paged(parts, answer):
+    """Apply accepted acting-call diffs (`changed` role/name and `removed`) to already-snapshotted paged parts only.
+    No-op on unpaged screens; never synthesizes nodes from unsnapshotted parts; superseded by any later snapshot."""
+    if not parts or 0 in parts or not isinstance(answer, dict):
+        return
+    raw_removed = answer.get("removed")
+    removed = {nid for nid in raw_removed if isinstance(nid, str)} if isinstance(raw_removed, list) else set()
+    raw_changed = answer.get("changed")
+    changed = {}
+    if isinstance(raw_changed, list):
+        for node in raw_changed:
+            if isinstance(node, dict) and isinstance(node.get("id"), str):
+                role = node.get("role") if isinstance(node.get("role"), str) else None
+                name = node.get("name") if isinstance(node.get("name"), str) else None
+                if role is not None or name is not None:
+                    changed[node["id"]] = (role, name)
+    if not removed and not changed:
+        return
+    for part_no, text in list(parts.items()):
+        out = []
+        touched = False
+        for line in text.splitlines(keepends=True):
+            m = NODE_LINE.match(line)
+            if m is not None:
+                node_id = m.group("id")
+                if node_id in removed:
+                    touched = True
+                    continue
+                if node_id in changed:
+                    role, name = changed[node_id]
+                    new_role = role if role is not None else m.group("role")
+                    quoted = json.dumps(name, ensure_ascii=False) if name is not None else f'"{m.group("name")}"'
+                    line = f'{m.group("indent")}{new_role} {quoted} id="{node_id}"{m.group("tail")}{m.group("eol") or ""}'
+                    touched = True
+            out.append(line)
+        if touched:
+            parts[part_no] = "".join(out)
+
+
 def tasks_met(transcript, uses):
     """The apps whose done state the latest snapshot answers read while the app was started: a whole screen's last
-    answer, or the latest answer of each part read of a screen read in parts, joined in part order."""
+    answer, or the latest answer of each part read of a screen read in parts (kept current by accepted acting diffs on
+    already-snapshotted parts), joined in part order."""
     started = None
     last = {}
     for record in transcript:
@@ -246,6 +290,13 @@ def tasks_met(transcript, uses):
                 else:
                     last[started].pop(0, None)
                     last[started][page[1]] = page[0]
+            elif name in ACTING_TOOLS and accepted and started is not None:
+                try:
+                    answer = json.loads(text_of(block.get("content")))
+                except ValueError:
+                    answer = None
+                if answer is not None:
+                    patch_paged(last[started], answer)
     read = {app: "".join(parts[n] for n in sorted(parts)) for app, parts in last.items()}
     return [app for app in APPS if app in read and done(app, read[app])]
 

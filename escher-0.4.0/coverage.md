@@ -1,9 +1,9 @@
 # Coverage — escher-0.4.0
 
-verified 14/15 · deferred 0 · planned 1 · implemented 0 · unclaimed 1
+verified 14/15 · deferred 0 · planned 0 · implemented 1 · unclaimed 0
 
-## planned, unclaimed (1)
-- v040-15 · Cold-agent run
+## implemented (1)
+- v040-15 · Cold-agent run · 2026-12-04-cold-agent-live-run
 
 ## verified (14)
 - v040-01 · Build directory held · 2026-11-19-build-directory-held

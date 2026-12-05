@@ -157,7 +157,7 @@ on linux x86_64, windows x86_64 and macOS aarch64, in both layout modes.
 The stand's Circle Drawer draws on such a canvas: a widget painted from Rust paints the app's circles and each
 circle's diameter as text shaped from the bundled font, and its canvas's element shot after one click is a row of that
 digest table. An app's click and double click on an element carrying a widget reach their handlers, the widget still
-hearing every pointer event first. Circle Drawer boots in process and is served by no `escher-session` role.
+hearing every pointer event first. Circle Drawer boots in process and is served by `escher-session` across the CLI, socket and MCP carriers.
 Each circle it paints is a virtual node `circle-canvas///c{id}`, keyed by the id the app gives the circle when a click
 adds it, from 1 and never reused, which `data-circles` carries as each circle's fourth field (`x,y,d,id`); its role is
 `Image`, its name `Circle {id}, {d} px`, and its region its bounding square cut to the canvas's 696 × 396 content box.
@@ -171,7 +171,7 @@ open the canvas keeps its 700 × 400 and every circle but the one it adjusts rea
 focus agreeing. A focused element
 carrying a widget hears Tab and Shift+Tab, then focus moves on as from any element.
 
-The stand's node-graph app (`seven_guis::stand::boot_node_graph`) also boots in process on a 700 × 400 canvas
+The stand's node-graph app (`seven_guis::stand::boot_node_graph`) boots in process and is served by `escher-session` on a 700 × 400 canvas
 (`#ng-canvas`) painted from Rust with four nodes (`node-src`, `node-filter`, `node-merge`, `node-out`), seven typed
 input/output ports and curved cubic Bezier wires, applying its camera pan and zoom inside the widget so dragging a
 node, pulling a wire port-to-port, panning and zooming each read back in both `snapshot` and `canvas --full`, with
@@ -368,8 +368,8 @@ element with no widget answers `canvas` false. It runs no step, changes nothing 
 
 Measured on Circle Drawer, in both layout modes and held to one committed table: the summary reads 166 to 172 bytes;
 the full text reads 59 bytes at boot, 562 after one circle, 6,190 at 12 circles and 51,656 at 100, where the answer
-reads in six parts, each within the budget. Circle Drawer is read in process alone; the carriers are proven on a
-test-only canvas page. Each of Circle Drawer's circles' fill, stroke and label reads its own circle's index, at 12
+reads in six parts, each within the budget. Circle Drawer is proven in process and served by `escher-session` across the CLI,
+socket and MCP carriers, alongside the test-only canvas page. Each of Circle Drawer's circles' fill, stroke and label reads its own circle's index, at 12
 and at 100 circles. Its stated limits: a layer's filter is read as set or not, its parameters not read; a changed
 command still reads in a line diff as one line removed and one added, the two carrying one ` node=`, which names its
 node; and the index is positional — a node that takes another's place in the list reads that index, and nodes of one
@@ -438,13 +438,12 @@ feature, which escher-driver names unconditionally.
 
 ### The stand it is proven on
 
-Everything above is proven on the 7GUIs stand: its seven served `escher-session` tasks — the four lean tasks (counter,
-flight booker, timer, CRUD), Cells, the load page and the order page — together with the in-process 0.4.0 stand boots
-(`boot_circle_drawer`, `boot_node_graph`, the pan/zoom benchmark surface `boot_pan_zoom`, and one component alone
-`boot_alone`). All are booted headless at a pinned 800 × 600 viewport, scale 1.0, Light, with one bundled font, DejaVu
-Sans; Circle Drawer and Node Graph are not yet served by `escher-session`. Every boot is offline but the load page's,
-whose one stylesheet fetch an in-process stand-in answers. Author ids stand on all seven served tasks as well as Circle
-Drawer and Node Graph. Cells' current cell states `aria-selected="true"` and no other cell states it, so the snapshot
+Everything above is proven on the 7GUIs stand: its nine served `escher-session` tasks — the four lean tasks (counter,
+flight booker, timer, CRUD), Cells, the load page, the order page, Circle Drawer and Node Graph — together with the
+in-process stand boots (the pan/zoom benchmark surface `boot_pan_zoom` and one component alone `boot_alone`). All are
+booted headless at a pinned 800 × 600 viewport, scale 1.0, Light, with one bundled font, DejaVu Sans. Every boot is
+offline but the load page's, whose one stylesheet fetch an in-process stand-in answers. Author ids stand on all nine
+served tasks. Cells' current cell states `aria-selected="true"` and no other cell states it, so the snapshot
 reads that cell alone `selected`; pinned by `stand_cells_served`.
 
 ### Building against it
@@ -755,24 +754,24 @@ No description crosses any driver carrier, since descriptions go to the platform
 What the client does with a result is the client's, a model provider included. Escher's boundary ends at the stdio
 it answers on.
 
-The latest measured cold-agent live run is the 2026-11-18 run, through the `claude` client 2.1.327 and the operator's
-own login. The stand's seven apps reached the model provider: ids, names and values in snapshot texts, paged parts and
-diffs; graph, actions and layout answers; a lint's findings; one screenshot; and the acting answers' `caused` text, the
-order page's authored messages among it. It was one run with the fifteen tools: it passed, all seven apps met,
-in 76 tool calls with 0 wrong against a bar of at most 5 % wrong. Among them were one `lint`, one `screenshot`, one
-`advance`, one `graph`, one `actions` and one `layout`, two part reads and three openings of a select's list. Its
-`caused_by_kind` read 1 `panic`, 1 `error` and 1 `log`, and no refusal was counted under any cause. Its verdict holds
-counts, booleans and closed words only. 0.4.0's seventeen-tool cold-agent bar and live run (including Circle Drawer and
-Node Graph) follow next; until then both canvas stand apps are proven headlessly in process (`stand_circle_nodes`,
-`stand_node_graph`, `stand_pan_zoom`).
+The latest measured cold-agent live run is the 2026-12-05 run, through the `claude` client 2.1.337 (`claude-opus-5-5`)
+and the operator's own login. All nine served stand apps reached the model provider (the four lean tasks, Cells, the
+load page, the order page, Circle Drawer and Node Graph): ids, names and values in snapshot texts, paged parts and
+diffs; canvas draw-command summaries and virtual-node reads; graph, actions and layout answers; a lint's findings; one
+screenshot; and the acting answers' `caused` text, the order page's authored messages among it. It was one run with the
+seventeen tools: it passed, all nine apps met, in 89 tool calls with 0 wrong against a bar of at most 5 % wrong. Among
+them were one `lint`, one `screenshot`, one `advance`, one `graph`, one `actions`, one `layout`, one `canvas` and one
+`drag`, two part reads, three openings of a select's list and two accepted acts on virtual nodes. Its `caused_by_kind`
+read 1 `panic`, 1 `error` and 1 `log`, and no refusal was counted under any cause. Its verdict holds counts, booleans
+and closed words only.
 
-A cold agent's MCP carrier reaches no handler coverage, start in a state, exploration, component alone, seed, font
-choice, Circle Drawer or node-graph stand app. Each is proven headlessly: by `stand_handler_coverage`,
-`stand_start_in_state`, `stand_explore`, `stand_component_alone`, `stand_seeded_randomness`,
-`stand_bundled_font_families`, `stand_circle_nodes`, `stand_node_graph` and `stand_pan_zoom`.
+A cold agent's MCP carrier reaches no handler coverage, start in a state, exploration, component alone, seed or font
+choice. Each is proven headlessly: by `stand_handler_coverage`, `stand_start_in_state`, `stand_explore`,
+`stand_component_alone`, `stand_seeded_randomness` and `stand_bundled_font_families`.
 
-The earlier 2026-10-25 run drove six apps with twelve tools, in 66 calls with 0 wrong, through the `claude` client
-2.1.308; the 2026-10-15 run drove the four lean tasks with the eleven tools of its day.
+Earlier runs: the 2026-11-18 run drove seven apps with fifteen tools, in 76 calls with 0 wrong, through the `claude`
+client 2.1.327; the 2026-10-25 run drove six apps with twelve tools, in 66 calls with 0 wrong, through the `claude`
+client 2.1.308; the 2026-10-15 run drove the four lean tasks with the eleven tools of its day.
 
 ## Where each claim is proven
 
@@ -823,5 +822,5 @@ pan/zoom under transforms and the 200-node 50 ms release speed budget by `stand_
 
 The 0.2.0 requirement record is `WITNESSES_020` in `stand_requirement_sweep`: nine rows, 49 witnesses. The 0.3.0
 requirement record is `WITNESSES_030` in `stand_requirement_sweep`: sixteen rows, 74 witnesses. The 0.4.0 requirement
-record is `WITNESSES_040` in `stand_requirement_sweep_040`: fourteen rows, 61 witnesses (covering `v040-01` through
-`v040-14`, with the cold-agent bar and live run following separately).
+record is `WITNESSES_040` in `stand_requirement_sweep_040`: fourteen rows, 61 witnesses proving `v040-01` through
+`v040-14` headlessly, while `v040-15` is proven by the measured 2026-12-05 0.4.0 cold-agent live run.

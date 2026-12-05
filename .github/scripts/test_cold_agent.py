@@ -147,6 +147,7 @@ refuse = scenario["refuse"]
 causes = scenario.get("causes", {})
 lists = scenario.get("lists", [])
 caused = scenario.get("caused", {})
+diffs = scenario.get("diffs", {})
 INSTANCE = set(VERBS) - {"start", "status", "stop", "help"}
 OPENED = [{"id": "flight-type-" + option, "role": "ListBoxOption", "differs": ["bounds"]}
           for option in ("one-way", "return")]
@@ -206,7 +207,13 @@ def call(name, arguments):
     acts += 1
     if name == "click" and arguments.get("id") in lists:
         return "accepted", json.dumps({"settled": True, "added": [], "removed": [], "changed": OPENED})
-    answer = {"settled": True, "added": [], "removed": [], "changed": []}
+    diff = diffs.get(started, {}).get(str(acts), {})
+    answer = {
+        "settled": True,
+        "added": list(diff.get("added", [])),
+        "removed": list(diff.get("removed", [])),
+        "changed": list(diff.get("changed", [])),
+    }
     kinds = caused.get(started, {}).get(str(acts), [])
     if kinds:
         answer["caused"] = [{"kind": kind, "level": "error", "message": "a fixed text"} for kind in kinds]
@@ -520,6 +527,98 @@ class ColdAgentPipeTest(unittest.TestCase):
         verdict = self.assert_failed_with(self.run_scenario(flow(extra=extra)), ["task-unmet", "capability-unused"])
         self.assertEqual((verdict["tasks_met"], verdict["part_reads"]), ([app for app in APPS if app != "cells"], 0))
 
+    def test_a_paged_part_read_before_edit_stays_current_from_acting_diffs(self):
+        def calls_with_cells(cells_body):
+            calls = []
+            for app in APPS:
+                calls.append({"tool": "mcp__escher__start", "arguments": {"app": app}})
+                if app == "cells":
+                    calls.extend(cells_body)
+                else:
+                    calls += [{"tool": "mcp__escher__" + tool, "arguments": args} for tool, args in ACTS[app]]
+                    calls.append({"tool": "mcp__escher__snapshot"})
+                    calls += [{"tool": "mcp__escher__" + tool, "arguments": args} for tool, args in EXTRA.get(app, [])]
+                calls.append(STOP)
+            return calls
+
+        base_cells = [
+            {"tool": "mcp__escher__snapshot"},
+            {"tool": "mcp__escher__type", "arguments": {"id": "cell-input", "text": "=A0*2"}},
+            {"tool": "mcp__escher__type", "arguments": {"id": "cell-input", "text": "=B1+1"}},
+            {"tool": "mcp__escher__lint", "arguments": {}},
+            {"tool": "mcp__escher__snapshot", "arguments": {"part": 2}},
+        ]
+        b1_ten = {"id": "cell-B1", "role": "GenericContainer", "name": "10"}
+        z25_eleven = {"id": "cell-Z25", "role": "GenericContainer", "name": "11"}
+
+        with self.subTest("attempt1_sequence_passes"):
+            diffs = {"cells": {"1": {"changed": [b1_ten]}, "2": {"changed": [z25_eleven]}}}
+            verdict = self.assert_passed(self.run_scenario(calls_with_cells(base_cells), diffs=diffs))
+            self.assertIn("cells", verdict["tasks_met"])
+            self.assertEqual(verdict["part_reads"], 1)
+
+        with self.subTest("unedited_b1_fails"):
+            diffs = {"cells": {"2": {"changed": [z25_eleven]}}}
+            verdict = self.assert_failed_with(
+                self.run_scenario(calls_with_cells(base_cells), diffs=diffs),
+                ["task-unmet"],
+            )
+            self.assertNotIn("cells", verdict["tasks_met"])
+
+        with self.subTest("overwritten_b1_fails"):
+            overwritten_cells = [
+                {"tool": "mcp__escher__snapshot"},
+                {"tool": "mcp__escher__type", "arguments": {"id": "cell-input", "text": "=A0*2"}},
+                {"tool": "mcp__escher__type", "arguments": {"id": "cell-input", "text": "=B1+1"}},
+                {"tool": "mcp__escher__type", "arguments": {"id": "cell-input", "text": "99"}},
+                {"tool": "mcp__escher__lint", "arguments": {}},
+                {"tool": "mcp__escher__snapshot", "arguments": {"part": 2}},
+            ]
+            diffs = {
+                "cells": {
+                    "1": {"changed": [b1_ten]},
+                    "2": {"changed": [z25_eleven]},
+                    "3": {"changed": [{"id": "cell-B1", "role": "GenericContainer", "name": "99"}]},
+                }
+            }
+            verdict = self.assert_failed_with(
+                self.run_scenario(calls_with_cells(overwritten_cells), diffs=diffs),
+                ["task-unmet"],
+            )
+            self.assertNotIn("cells", verdict["tasks_met"])
+
+        with self.subTest("unsnapshotted_part_never_synthesized"):
+            no_part2 = base_cells[:-1]
+            diffs = {"cells": {"1": {"changed": [b1_ten]}, "2": {"changed": [z25_eleven]}}}
+            verdict = self.assert_failed_with(
+                self.run_scenario(calls_with_cells(no_part2), diffs=diffs),
+                ["task-unmet", "capability-unused"],
+            )
+            self.assertNotIn("cells", verdict["tasks_met"])
+            self.assertEqual(verdict["part_reads"], 0)
+
+        with self.subTest("removed_node_in_paged_part_fails"):
+            removed_cells = [
+                {"tool": "mcp__escher__snapshot"},
+                {"tool": "mcp__escher__type", "arguments": {"id": "cell-input", "text": "=A0*2"}},
+                {"tool": "mcp__escher__type", "arguments": {"id": "cell-input", "text": "=B1+1"}},
+                {"tool": "mcp__escher__press", "arguments": {"key": "delete"}},
+                {"tool": "mcp__escher__lint", "arguments": {}},
+                {"tool": "mcp__escher__snapshot", "arguments": {"part": 2}},
+            ]
+            diffs = {
+                "cells": {
+                    "1": {"changed": [b1_ten]},
+                    "2": {"changed": [z25_eleven]},
+                    "3": {"removed": ["cell-B1"]},
+                }
+            }
+            verdict = self.assert_failed_with(
+                self.run_scenario(calls_with_cells(removed_cells), diffs=diffs),
+                ["task-unmet"],
+            )
+            self.assertNotIn("cells", verdict["tasks_met"])
+
     def test_each_unused_capability_fails(self):
         timer_pressed = dict(ACTS, timer=[("press", {"key": "arrowright"})])
         ng_no_drag = dict(ACTS, **{"node-graph": [("click", {"id": "ng-canvas///port-src-out"}),
@@ -806,7 +905,9 @@ class ColdAgentPipeTest(unittest.TestCase):
             self.assertNotIn(token, prompt.casefold())
         for goal in ("nine apps", "reads 3", "24.12.2026", "31.12.2026", "flight type control", "screenshot",
                      "10 seconds", "10.0s", "Ada Lovelace", "Tischler", "Hans Emil", "A0 holds 5", "=A0*2", "reads 10",
-                     "Z25", "=B1+1", "reads 11", "visual lint", "Load page", "message is shown", "```json",
+                     "Z25", "=B1+1", "reads 11", "visual lint",
+                     "every part of its final screen holding those cells",
+                     "Load page", "message is shown", "```json",
                      "read its UI graph", "ask what can be done on its screen", "people list",
                      "opening the flight type list", "Order page", "what that action caused", "export control",
                      "Circle drawer", "add a circle", "canvas draw commands",

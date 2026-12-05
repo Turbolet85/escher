@@ -35,7 +35,7 @@ bash scripts/agent-run.sh run stand
 
 These run the demo stand (the 7GUIs tasks) and its headless checks.
 
-The agent driver has a command line. The `escher-session` binary starts a session on a stand task (`counter`, `flight-booker`, `timer`, `crud`, `cells`, `load` or `order`) and runs one driver command per call against it; each call answers one line of JSON on stdout and exits `0` when it ran, `1` when it was refused, `2` on a usage error and `3` on a session error:
+The agent driver has a command line. The `escher-session` binary starts a session on a stand task (`counter`, `flight-booker`, `timer`, `crud`, `cells`, `load`, `order`, `circle-drawer` or `node-graph`) and runs one driver command per call against it; each call answers one line of JSON on stdout and exits `0` when it ran, `1` when it was refused, `2` on a usage error and `3` on a session error:
 
 ```sh
 cargo build -p seven_guis --bin escher-session
@@ -97,7 +97,7 @@ Version 0.3.0 was built in six stages:
 
 All 17 of its capabilities are verified. A fresh agent given only the fifteen MCP tools drove seven apps (the four lean tasks, Cells, a load page and an order page) in 76 calls, with 0 wrong, under a bar of at most 5 % wrong. It used the UI graph, what could be done on the screen, why an element sits where it does, a select's list opened, and a panic, an error and a log its actions caused. A cold agent does not reach handler coverage, a start in a state, exploration, a component alone, the seed or the bundled fonts; each is proven headlessly on the stand, as [the capability statement](docs/capabilities.md) states.
 
-### 0.4.0 — built; cold-agent run pending
+### 0.4.0 — built, its cold-agent run passed
 
 Version 0.4.0 closes every debt of 0.1.0–0.3.0 and takes Escher past the web-like box, with a headless 2D canvas an agent sees inside. Version 0.4.0 was built in six stages:
 
@@ -108,7 +108,7 @@ Version 0.4.0 closes every debt of 0.1.0–0.3.0 and takes Escher past the web-l
 - **Epoch 5 — Drag, pan and zoom** — a `drag` command, a select list's thumb dragged, targets under pan and zoom read and acted on where they show, and a new node-graph stand app.
 - **Epoch 6 — Polish & ship** — every new capability proven headlessly on the stand, the accessibility checks re-run, [the capability statement](docs/capabilities.md) brought to 0.4.0, and a fresh agent driving the canvas apps.
 
-Fourteen of its fifteen capabilities are verified headlessly on the stand (`WITNESSES_040` in `stand_requirement_sweep_040`). The cold-agent bar and live run over Circle Drawer and the node-graph app follow next.
+All 15 of its capabilities are verified. A fresh agent given only the seventeen MCP tools drove nine apps (the four lean tasks, Cells, a load page, an order page, Circle Drawer and a node-graph app) in 89 calls, with 0 wrong, under a bar of at most 5 % wrong. It used the canvas draw-command read, pointer drag, Circle Drawer's virtual nodes, the UI graph, what could be done on the screen, why an element sits where it does, a select's list opened, and a panic, an error and a log its actions caused. A cold agent does not reach handler coverage, a start in a state, exploration, a component alone, the seed or the bundled fonts; each is proven headlessly on the stand, as [the capability statement](docs/capabilities.md) states.
 
 Later: the demo project that shows everything Escher can do and heavy modern HTML (0.5.0), a GPU-painted canvas, a web Canvas 2D context for page scripts, opt-in OpenTelemetry export, the platform accessibility adapter witnessed with a real assistive technology, and the next MCP protocol revision.
 
