@@ -1,11 +1,8 @@
 # Coverage — escher-0.4.0
 
-verified 14/15 · deferred 0 · planned 0 · implemented 1 · unclaimed 0
+verified 15/15 · deferred 0 · planned 0 · implemented 0 · unclaimed 0
 
-## implemented (1)
-- v040-15 · Cold-agent run · 2026-12-04-cold-agent-live-run
-
-## verified (14)
+## verified (15)
 - v040-01 · Build directory held · 2026-11-19-build-directory-held
 - v040-02 · Upstream sync · 2026-12-04-upstream-sync-ahead-of-polish-and-ship
 - v040-03 · The version on the GitHub page · 2026-11-20-readme-s-0-3-0-closed
@@ -20,3 +17,4 @@ verified 14/15 · deferred 0 · planned 0 · implemented 1 · unclaimed 0
 - v040-12 · A drag verb · 2026-12-02-select-list-thumb-dragged
 - v040-13 · Pan and zoom under a transform · 2026-12-03-pan-and-zoom
 - v040-14 · The node-graph stand app · 2026-12-04-node-graph-stand-app
+- v040-15 · Cold-agent run · 2026-12-04-cold-agent-live-run
