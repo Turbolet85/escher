@@ -1,0 +1,42 @@
+[package]
+name = "blitz-test-harness"
+description = "Headless test harness for Blitz documents"
+publish = false
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+categories.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Blitz dependencies
+blitz-dom = { workspace = true, features = ["accessibility", "system-fonts"] }
+blitz-html = { workspace = true }
+blitz-traits = { workspace = true }
+# A shot paints an app's widget in every build selection, not only where a workspace build unifies the feature on.
+blitz-paint = { workspace = true, default-features = false, features = ["custom-widget"] }
+dioxus-native-dom = { workspace = true }
+escher-wgpu-scrub = { workspace = true }
+
+# DioxusLabs dependencies
+dioxus-core = { workspace = true }
+
+# Linebender dependencies
+anyrender = { workspace = true }
+anyrender_vello_cpu = { workspace = true }
+color = { workspace = true }
+peniko = { workspace = true }
+wgpu = { workspace = true }
+
+# Other dependencies
+keyboard-types = { workspace = true }
+pollster = { workspace = true }
+smol_str = { workspace = true }
+
+[dev-dependencies]
+# The UI graph the constructor's own test reads is behind this feature.
+dioxus-native-dom = { workspace = true, features = ["accessibility"] }
+
+[lints]
+workspace = true
