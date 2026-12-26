@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Escher v0.5.2 — Pure-Rust HTML + CSS + WGPU Desktop UI Built on Blitz</title>
+  <meta name="description" content="Pure-Rust HTML + CSS + WGPU desktop UI built on Blitz. Zero TypeScript or WebView split, one unified code graph across core and UI, and headless CLI/MCP verification out of the box.">
+  <meta property="og:title" content="Escher v0.5.2 — Pure-Rust HTML + CSS + WGPU Desktop UI on Blitz">
+  <meta property="og:description" content="Zero JS/WebView split, one unified Rust code graph across core and UI, and built-in display-free CLI/MCP verification, 2D/WGPU canvas inspection, visual lint, and deterministic replay.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://turbolet85.github.io/escher/">
+  <meta property="og:image" content="https://turbolet85.github.io/escher/assets/og-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://turbolet85.github.io/escher/assets/og-preview.png">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <style>
+:root {
+  --bg: #161616;
+  --surface: #202020;
+  --surface-2: #262626;
+  --border: #393939;
+  --divider: #525252;
+  --ink: #f4f4f4;
+  --ink-2: #c6c6c6;
+  --muted: #8d8d8d;
+  --accent: #4589ff;
+  --accent-bar: #0f62fe;
+  --teal: #08bdba;
+  --purple: #a56eff;
+  --green: #42be65;
+  --sans: "IBM Plex Sans", "Noto Sans", "Liberation Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", "Liberation Mono", "DejaVu Sans Mono", ui-monospace, SFMono-Regular, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15.5px/1.62 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code {
+  font-family: var(--mono);
+  font-size: 0.87em;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 1px 5px;
+  color: var(--ink);
+}
+pre {
+  background: #111111;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  padding: 16px 20px;
+  overflow-x: auto;
+  margin: 14px 0 0;
+  line-height: 1.55;
+  font-size: 13px;
+}
+pre code { background: transparent; border: 0; padding: 0; }
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #121212;
+  border-top: 3px solid var(--accent-bar);
+  border-bottom: 1px solid var(--border);
+}
+.topbar-in {
+  max-width: 1120px;
+  margin: 0 auto;
+  height: 48px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.brand:hover { text-decoration: none; }
+.ver {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: #a6c8ff;
+}
+.nav { display: flex; gap: 20px; flex-wrap: wrap; }
+.nav a { color: var(--ink-2); font-size: 13px; font-weight: 500; }
+.nav a:hover { color: #ffffff; text-decoration: none; }
+.wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+.hero {
+  padding: 56px 0 40px;
+  border-bottom: 1px solid var(--border);
+}
+.eyebrow {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+h1 {
+  margin: 0 0 14px;
+  font-size: clamp(32px, 4.4vw, 48px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+.lead {
+  max-width: 780px;
+  margin: 0 0 24px;
+  color: var(--ink-2);
+  font-size: 17px;
+}
+.cta-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 32px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.btn:hover { background: #333333; text-decoration: none; }
+.btn-primary {
+  background: var(--accent-bar);
+  border-color: var(--accent-bar);
+  color: #ffffff;
+}
+.btn-primary:hover { background: #0353e9; }
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.kpi {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--accent);
+  padding: 16px 18px;
+}
+.kpi.teal { border-top-color: var(--teal); }
+.kpi.purple { border-top-color: var(--purple); }
+.kpi.green { border-top-color: var(--green); }
+.kpi-label {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.kpi-val {
+  font-family: var(--mono);
+  font-size: 22px;
+  font-weight: 700;
+  margin: 6px 0 4px;
+  color: var(--ink);
+}
+.kpi-sub { font-size: 12.5px; color: var(--ink-2); }
+section {
+  padding: 48px 0;
+  border-bottom: 1px solid var(--border);
+}
+h2 {
+  margin: 0 0 10px;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.sec-sub {
+  margin: 0 0 24px;
+  color: var(--ink-2);
+  max-width: 780px;
+}
+.frame {
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 12px;
+}
+.frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+}
+.frame figcaption {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 18px 20px;
+}
+.card h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  font-family: var(--mono);
+  color: var(--ink);
+}
+.card p { margin: 0; font-size: 13.5px; color: var(--ink-2); }
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  margin-top: 18px;
+}
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th, td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  border-bottom: 1px solid var(--divider);
+}
+tr:last-child td { border-bottom: 0; }
+footer {
+  padding: 32px 0 48px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.foot-in {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="#top">Escher <span class="ver">v0.5.2</span></a>
+      <nav class="nav">
+        <a href="#why">Why Escher</a>
+        <a href="#showcase">Showcase</a>
+        <a href="#capabilities">Capabilities</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#blitz">Blitz Credit</a>
+        <a href="https://github.com/Turbolet85/escher">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="wrap">
+    <div class="hero">
+      <p class="eyebrow">Pure Rust HTML + CSS + WGPU &nbsp;/&nbsp; Built on DioxusLabs/blitz &nbsp;/&nbsp; Edition 2024 &nbsp;/&nbsp; MIT OR Apache-2.0</p>
+      <h1>Real HTML + CSS desktop UI in pure Rust, one unified code graph, and headless verification built in.</h1>
+      <p class="lead">
+        Escher is an additive fork of <a href="https://github.com/DioxusLabs/blitz">Blitz</a> with zero TypeScript, zero JS runtime, and zero WebView split.
+        Keep core logic and UI in one Rust workspace so humans and AI agents can trace edges straight across core and UI, then inspect,
+        drive, lint, and replay screens headlessly over 18 CLI and stdio MCP tools.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/Turbolet85/escher">View on GitHub</a>
+        <a class="btn" href="#quickstart">30-Second Quickstart</a>
+        <a class="btn" href="https://github.com/Turbolet85/escher/blob/main/docs/capabilities.md">Capabilities &amp; Limits</a>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Zero JS / WebView</div>
+          <div class="kpi-val">HTML + CSS</div>
+          <div class="kpi-sub">Stylo, Taffy 0.17, Parley, Vello</div>
+        </div>
+        <div class="kpi teal">
+          <div class="kpi-label">One Code Graph</div>
+          <div class="kpi-val">Core + UI</div>
+          <div class="kpi-sub">Live graph &amp; actions state edges</div>
+        </div>
+        <div class="kpi purple">
+          <div class="kpi-label">Headless WGPU</div>
+          <div class="kpi-val">4K RGBA8</div>
+          <div class="kpi-sub">Lavapipe · Metal · DX12 WARP</div>
+        </div>
+        <div class="kpi green">
+          <div class="kpi-label">Built-In Driver</div>
+          <div class="kpi-val">18 Tools</div>
+          <div class="kpi-sub">CLI + stdio MCP · virtual clock</div>
+        </div>
+      </div>
+    </div>
+
+    <section id="why">
+      <p class="eyebrow">Three Reasons Escher Exists</p>
+      <h2>No JS/WebView split, no blind IPC wall, no bolted-on UI testing</h2>
+      <p class="sec-sub">
+        Escher solves the three bottlenecks of shipping real desktop and canvas tools in Rust with AI coding agents.
+      </p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>01 / Pure-Rust HTML + CSS</h3>
+          <p>Real HTML/CSS layout (Stylo, Taffy 0.17, Parley) and native WGPU rendering on Blitz with zero TypeScript, zero JS runtime, and zero WebView boundary.</p>
+        </div>
+        <div class="card">
+          <h3>02 / One Unified Code Graph</h3>
+          <p>Core logic and UI live in one Rust workspace with no IPC serialization wall. Both humans and agents trace live component, handler, and state edges via <code>escher-session graph</code> and <code>actions</code>.</p>
+        </div>
+        <div class="card">
+          <h3>03 / Built-In Headless Verification</h3>
+          <p>Stable IDs, compact snapshots, exact diffs, 6-defect visual lint, 2D/WGPU canvas inspection, one virtual clock, and deterministic replay ship built-in over CLI and MCP.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="showcase">
+      <p class="eyebrow">Real-World Application</p>
+      <h2>Built for real native Rust + WGPU desktop tools</h2>
+      <p class="sec-sub">
+        Viola Studio is a native Rust and WGPU node-graph desktop application built on Escher — styled with real CSS, rendered natively without a WebView, and verified headlessly.
+      </p>
+
+      <figure class="frame">
+        <img src="assets/viola-showcase.png" alt="Viola Studio — a native Rust and WGPU node-graph desktop application built on Escher">
+        <figcaption><strong>Viola Studio</strong> — native Rust + WGPU node-graph desktop studio built on Escher.</figcaption>
+      </figure>
+    </section>
+
+    <section id="capabilities">
+      <p class="eyebrow">Built-In Verification Matrix</p>
+      <h2>Non-trivial headless inspection across DOM, 2D canvas, and WGPU</h2>
+      <p class="sec-sub">
+        Every capability below runs with zero display server attached and is pinned by named headless test witnesses in <code>docs/capabilities.md</code>.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Capability</th>
+              <th>What Escher Provides</th>
+              <th>Key Primitives</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Stable Element Identity</strong></td>
+              <td>Four-tier deterministic IDs that survive re-renders, remounts, and restarts, carried into AccessKit / AT-SPI2 trees</td>
+              <td><code>author_id</code> · <code>unkeyed_actionable</code></td>
+            </tr>
+            <tr>
+              <td><strong>Unified UI Graph &amp; Actionability</strong></td>
+              <td>Inspect component/handler/state write &amp; read edges, pre-flight actionability with exact refusal causes, and CSS layout explanations</td>
+              <td><code>graph</code> · <code>actions</code> · <code>layout</code> · <code>coverage</code></td>
+            </tr>
+            <tr>
+              <td><strong>2D Canvas Inspection &amp; Virtual Nodes</strong></td>
+              <td>Dump canvas draw commands as structured data, declare interactive virtual nodes inside custom widgets, drive pan/zoom</td>
+              <td><code>canvas --full</code> · <code>&#123;owner&#125;///&#123;key&#125;</code> · <code>drag</code> · <code>wheel</code></td>
+            </tr>
+            <tr>
+              <td><strong>Display-Free 4K WGPU Viewports</strong></td>
+              <td>Adapter-intersected 4096 device limits, CSS-stacking offscreen RGBA8 readback, Lavapipe / Metal / DX12 WARP parity, host-sterile error scrubbing</td>
+              <td><code>HeadlessWgpuContext</code> · <code>LimitNegotiation</code> · <code>escher-wgpu-scrub</code></td>
+            </tr>
+            <tr>
+              <td><strong>6-Defect Visual &amp; Layout Lint</strong></td>
+              <td>Detects <code>overlap</code>, <code>clipped</code>, <code>truncated</code>, <code>off-screen</code>, <code>zero-size</code>, and WCAG <code>contrast</code> without mutating state, including HTML tables &amp; modals</td>
+              <td><code>lint</code> · <code>rowspan</code> bounds · <code>aria-modal="true"</code></td>
+            </tr>
+            <tr>
+              <td><strong>Virtual Clock &amp; Deterministic Replay</strong></td>
+              <td>One virtual clock, seeded randomness, bundled DejaVu Sans fonts, strict replay, and opt-in cross-adapter replay</td>
+              <td><code>advance --ms</code> · <code>Check::replay</code> · <code>Check::replay_cross_adapter</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <p class="eyebrow">30-Second Quickstart</p>
+      <h2>Add Escher to your Cargo.toml, or drive the demo stand via CLI &amp; MCP</h2>
+      <p class="sec-sub">
+        Escher installs via pinned Git tags so its additive fork crates never shadow upstream <code>DioxusLabs/blitz</code> crate names on crates.io.
+        Run one-shot JSON commands over a peer-UID-authenticated Unix socket (wire <code>v4</code>), or attach any MCP client over stdio.
+      </p>
+
+      <div class="card" style="margin-bottom: 16px;">
+        <h3>Use Escher in Your Rust Project (Cargo.toml)</h3>
+        <p>Pin the release tag directly in your workspace; zero TypeScript toolchain or WebView wrapper required.</p>
+        <pre><code>[dependencies]
+dioxus-native = { git = "https://github.com/Turbolet85/escher", tag = "v0.5.2" }
+escher-driver = { git = "https://github.com/Turbolet85/escher", tag = "v0.5.2" }
+
+[dev-dependencies]
+blitz-test-harness = { git = "https://github.com/Turbolet85/escher", tag = "v0.5.2" }</code></pre>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>CLI (escher-session)</h3>
+          <p>Deterministic newline JSON on stdout; exit codes <code>0</code> accepted, <code>1</code> refused, <code>2</code> usage, <code>3</code> session error.</p>
+          <pre><code>git clone https://github.com/Turbolet85/escher.git &amp;&amp; cd escher
+cargo build --release --locked -p seven_guis --bin escher-session
+
+target/release/escher-session start counter --session demo
+target/release/escher-session snapshot --session demo
+target/release/escher-session click --id counter-increment --session demo
+target/release/escher-session lint --session demo
+target/release/escher-session stop --session demo</code></pre>
+        </div>
+
+        <div class="card">
+          <h3>MCP Client (stdio JSON-RPC 2.0)</h3>
+          <p>Spawns <code>escher-session mcp</code> as a child process with all 18 self-described tools and zero open ports.</p>
+          <pre><code>{
+  "mcpServers": {
+    "escher": {
+      "command": "target/release/escher-session",
+      "args": ["mcp"]
+    }
+  }
+}</code></pre>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Verbs (18 Total)</th>
+              <th>Guarantee</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Observe &amp; Inspect</strong></td>
+              <td><code>snapshot</code> · <code>screenshot</code> · <code>lint</code> · <code>graph</code> · <code>actions</code> · <code>layout</code> · <code>canvas</code></td>
+              <td>Read-only, zero mutation, paged over 10 KiB where applicable</td>
+            </tr>
+            <tr>
+              <td><strong>Act &amp; Advance</strong></td>
+              <td><code>click</code> · <code>type</code> · <code>press</code> · <code>drag</code> · <code>wheel</code> · <code>scroll</code> · <code>advance</code></td>
+              <td>Settled steps returning exact diffs + scrubbed <code>caused</code> errors/logs</td>
+            </tr>
+            <tr>
+              <td><strong>Session &amp; Schema</strong></td>
+              <td><code>start</code> · <code>status</code> · <code>stop</code> · <code>help</code></td>
+              <td>Machine-readable schema, 9 closed refusal causes, owner-only recording</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <p class="eyebrow">System Architecture</p>
+      <h2>Additive verification layer over Blitz, Stylo, Taffy, Parley, Vello, WGPU, and AccessKit</h2>
+      <p class="sec-sub">
+        Escher keeps upstream Blitz engine crates clean and mergeable while layering stable IDs, virtual nodes, headless WGPU readback,
+        and host-sterile diagnostics cleanly on top.
+      </p>
+
+      <figure class="frame">
+        <img src="assets/architecture-dark.svg" alt="Escher layered architecture diagram">
+        <figcaption>Four-layer crate architecture from CLI/MCP carriers down to Blitz engine crates.</figcaption>
+      </figure>
+    </section>
+
+    <section id="blitz">
+      <p class="eyebrow">Upstream Attribution</p>
+      <h2>Built on Blitz</h2>
+      <p class="sec-sub">
+        Escher is an additive fork of <a href="https://github.com/DioxusLabs/blitz">DioxusLabs/blitz</a>, synced continuously through upstream commit
+        <code>5a130bcb4</code> (with upstream PR <code>#2018</code> open). Full credit for the core HTML/CSS/layout/rendering stack
+        belongs to DioxusLabs/Blitz, Dioxus, Servo Stylo, Taffy, Linebender (Parley, Vello, AnyRender), wgpu, and AccessKit.
+      </p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Honest Stated Limits</h3>
+          <p>Unix-only socket &amp; recording carriers, <code>:focus-visible</code> always false, RGBA8 offscreen WGPU scope, and unmeasured live screen-reader runs are all pinned explicitly in <code>docs/capabilities.md</code>.</p>
+        </div>
+        <div class="card">
+          <h3>Security &amp; Scrubbing</h3>
+          <p>Wire <code>v4</code> zero-PID peer-UID socket auth, zero env-var reads by default in <code>escher-telemetry</code>, password masking in screenshots/checks, and <code>escher-wgpu-scrub</code> host-sterile errors.</p>
+        </div>
+        <div class="card">
+          <h3>3-OS Verification</h3>
+          <p>Verified across Linux (Lavapipe + hardware GPU), macOS (Apple Metal), and Windows (DX12 WARP), plus MSRV <code>1.96.0</code>, WASM builds, and 31 WCAG tier-0 accessibility suites.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <div class="foot-in">
+      <div>Escher v0.5.2 &nbsp;·&nbsp; Dual-licensed MIT OR Apache-2.0 (<code>stylo_taffy</code> also MPL-2.0)</div>
+      <div>
+        <a href="https://github.com/Turbolet85/escher">GitHub</a> &nbsp;·&nbsp;
+        <a href="https://github.com/Turbolet85/escher/blob/main/docs/capabilities.md">Capabilities</a> &nbsp;·&nbsp;
+        <a href="https://github.com/Turbolet85/escher/blob/main/docs/migration-0.5.md">Migration 0.5</a> &nbsp;·&nbsp;
+        <a href="https://github.com/DioxusLabs/blitz">Upstream Blitz</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="460" viewBox="0 0 1080 460" role="img">
+<rect x="0.5" y="0.5" width="1079" height="459" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<rect x="0" y="0" width="1080" height="3" fill="#0f62fe"/>
+<text x="32" y="28" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="10" font-weight="600" letter-spacing="1.1" fill="#6f6f6f">SYSTEM ARCHITECTURE  /  LAYERED CRATE STACK</text>
+<text x="32" y="52" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="19" font-weight="600" fill="#161616">Escher Agent-First UI Stack Built Additively on Blitz</text>
+<text x="32" y="72" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="12" fill="#525252">Zero display server required for headless inspection, interaction, visual linting, 2D canvas, and 4K WGPU readback.</text>
+<rect x="32" y="96" width="1016" height="74" fill="#f4f4f4" stroke="#e0e0e0" stroke-width="1"/>
+<rect x="32" y="96" width="4" height="74" fill="#0f62fe"/>
+<text x="48" y="115" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="10" font-weight="600" letter-spacing="0.8" fill="#6f6f6f">LAYER 1  /  AGENT CARRIERS</text>
+<rect x="48.0" y="122" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="58.0" y="138" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">escher-session CLI</text>
+<text x="58.0" y="154" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">One-shot JSON, exit 0/1/2/3</text>
+<rect x="297.0" y="122" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="307.0" y="138" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">escher-session mcp</text>
+<text x="307.0" y="154" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">Stdio JSON-RPC 2.0, 18 tools</text>
+<rect x="546.0" y="122" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="556.0" y="138" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">Unix Socket Wire v4</text>
+<text x="556.0" y="154" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">0700/0600, SO_PEERCRED UID auth</text>
+<rect x="795.0" y="122" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="805.0" y="138" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">Check::replay</text>
+<text x="805.0" y="154" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">Deterministic &amp; cross-adapter</text>
+<rect x="32" y="184" width="1016" height="74" fill="#f4f4f4" stroke="#e0e0e0" stroke-width="1"/>
+<rect x="32" y="184" width="4" height="74" fill="#007d79"/>
+<text x="48" y="203" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="10" font-weight="600" letter-spacing="0.8" fill="#6f6f6f">LAYER 2  /  DRIVER &amp; DIAGNOSTICS</text>
+<rect x="48.0" y="210" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="58.0" y="226" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">escher-driver</text>
+<text x="58.0" y="242" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">18 verbs, 9 refusals, visual lint</text>
+<rect x="297.0" y="210" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="307.0" y="226" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">UI Graph &amp; Actions</text>
+<text x="307.0" y="242" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">Components, handlers, coverage</text>
+<rect x="546.0" y="210" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="556.0" y="226" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">escher-wgpu-scrub</text>
+<text x="556.0" y="242" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">Zero-dep host-sterile scrubber</text>
+<rect x="795.0" y="210" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="805.0" y="226" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">escher-telemetry</text>
+<text x="805.0" y="242" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">2 scrubbed spans, 0 env reads</text>
+<rect x="32" y="272" width="1016" height="74" fill="#f4f4f4" stroke="#e0e0e0" stroke-width="1"/>
+<rect x="32" y="272" width="4" height="74" fill="#6929c4"/>
+<text x="48" y="291" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="10" font-weight="600" letter-spacing="0.8" fill="#6f6f6f">LAYER 3  /  HEADLESS HARNESS &amp; REACTIVE DOM</text>
+<rect x="48.0" y="298" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="58.0" y="314" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">blitz-test-harness</text>
+<text x="58.0" y="330" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">VirtualClock, seed, bundled fonts</text>
+<rect x="297.0" y="298" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="307.0" y="314" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">HeadlessWgpuContext</text>
+<text x="307.0" y="330" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">4K adapter-intersected RGBA8</text>
+<rect x="546.0" y="298" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="556.0" y="314" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">dioxus-native-dom</text>
+<text x="556.0" y="330" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">4-tier stable IDs + VDOM bridge</text>
+<rect x="795.0" y="298" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="805.0" y="314" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">AccessKit Tree</text>
+<text x="805.0" y="330" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">Single-path virtual node merge</text>
+<rect x="32" y="360" width="1016" height="74" fill="#f4f4f4" stroke="#e0e0e0" stroke-width="1"/>
+<rect x="32" y="360" width="4" height="74" fill="#c6c6c6"/>
+<text x="48" y="379" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="10" font-weight="600" letter-spacing="0.8" fill="#6f6f6f">LAYER 4  /  UPSTREAM BLITZ ENGINE (SYNCED THROUGH 5a130bcb4)</text>
+<rect x="48.0" y="386" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="58.0" y="402" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">blitz-dom + Stylo</text>
+<text x="58.0" y="418" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">CSS cascade, tables, modal state</text>
+<rect x="297.0" y="386" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="307.0" y="402" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">Taffy 0.17 + Parley</text>
+<text x="307.0" y="418" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">Flex/grid/table layout + text</text>
+<rect x="546.0" y="386" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="556.0" y="402" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">blitz-paint + Vello</text>
+<text x="556.0" y="418" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">2D canvas cmds + WGPU compositing</text>
+<rect x="795.0" y="386" width="237.0" height="40" fill="#ffffff" stroke="#e0e0e0" stroke-width="1"/>
+<text x="805.0" y="402" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="11.5" font-weight="600" fill="#161616">blitz-shell + Winit</text>
+<text x="805.0" y="418" font-family="'IBM Plex Sans', 'Noto Sans', 'Liberation Sans', sans-serif" font-size="10.5" fill="#525252">Native windowed &amp; AT-SPI2 shell</text>
+<text x="32" y="444" font-family="'IBM Plex Mono', 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="10" fill="#6f6f6f">Upstream credit: DioxusLabs/blitz, Servo Stylo, Taffy, Linebender Parley/Vello/AnyRender, wgpu, AccessKit  |  MIT OR Apache-2.0</text>
+</svg>
